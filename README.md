@@ -24,6 +24,13 @@ Sessions can last any length, with fixed start times that you choose (for exampl
   ([LICENSE](LICENSE)).
 - An anonymous usage count, on by default and switched off with one line (below).
 
+## New in 0.6.0
+
+- **A month calendar for choosing the day.** The booking form shows one month at a time, with the days that have free slots marked and the number of free slots read aloud. Tapping a day shows its slots; a slot chosen on another day stays chosen, and its day carries a mark. Without JavaScript the form lists the days as before.
+- **A form that scrolls where it should.** The page now moves to the first step that is not complete every time a slot is chosen (also after an error), brings the button into view when the last box is ticked, never moves while someone types or moves through the slots with the arrow keys, and checks that it arrived. It works without the script too, only without the scrolling.
+
+Updating from 0.5.0 needs no step on the database. See [docs/aggiornare.md](docs/aggiornare.md) (in Italian).
+
 ## New in 0.5.0
 
 - **Open several days at once.** In the calendar, tick the days (or pick a day of the week) and open or close them with one button.
@@ -136,7 +143,7 @@ running them. The steps one by one are in `AGENTS.md`.
 
 **The participant** opens the site address (also from a QR code on a poster), in the language of the browser or one they choose. They
 read what the study is about, pick a day and a time among the open ones, type a name or alias and an e-mail address, tick the
-declarations and book. The page scrolls to the next step as soon as the one before is complete. When several studies are open, the first step is "Which study?". They receive an e-mail with a button (or a six-digit code) to confirm within two hours, then the confirmation
+declarations and book. Choosing a time takes them to the first step still to be filled in, and ticking the last declaration brings the button into view. When several studies are open, the first step is "Which study?". They receive an e-mail with a button (or a six-digit code) to confirm within two hours, then the confirmation
 e-mail with day, time, place and a calendar file, and the day before a reminder. They can cancel with a link. The site uses no
 cookies for people who book.
 
@@ -490,6 +497,7 @@ section "Tearing down".
 | `AGENTS.md` | The publishing procedure for an AI agent |
 | `scripts/setup.mjs`, `setup.sh` | Terminal installation (database in the EU) of everything that needs no password. It stops (exit code 1) while `site.config.js` holds a placeholder, and warns while `privacyReviewed` is `false` |
 | `scripts/preview.mjs` | The local in-memory preview |
+| `scripts/e2e-booking.mjs` | Checks of the booking form (calendar and automatic scroll) in a headless browser, against a running preview of a finished configuration; the header of the file says how to run it |
 | `scripts/check-contrast.mjs` | Contrast check of both palettes in both themes |
 | `wrangler.jsonc` | Configuration of the Cloudflare Worker: name, D1 database, static files. With the button Cloudflare creates the database; the script writes the `database_id` here |
 | `package.json` | Commands (`npm run deploy`, which is only `wrangler deploy`, `npm run dev`, `npm run build:schema`, the tests) and the descriptions of the fields the button asks for |

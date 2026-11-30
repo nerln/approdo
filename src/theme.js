@@ -25,7 +25,7 @@ export function contrast(a, b) {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (x + 0.05) / (y + 0.05);
 }
-const mix = (hex, toward, t) => rgbToHex(hexToRgb(hex).map((v, i) => v + (hexToRgb(toward)[i] - v) * t));
+export const mix = (hex, toward, t) => rgbToHex(hexToRgb(hex).map((v, i) => v + (hexToRgb(toward)[i] - v) * t));
 // Moves the colour toward `toward` in small steps until it reaches `min` contrast against every background.
 function reach(hex, toward, backgrounds, min) {
   let c = hex;

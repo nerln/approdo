@@ -78,6 +78,41 @@ fieldset.day legend+*{clear:both}
 .slot:has(input:focus-visible){outline:3px solid var(--focus);outline-offset:3px}
 .slot input{margin:0;width:1.125rem;height:1.125rem;flex:0 0 auto;accent-color:var(--action)}
 .slot input:focus-visible{outline:0}
+/* month calendar for choosing the day (drawn hidden by the server, shown by public/booking.js, which then shows only the slots of the chosen day) */
+.has-cal fieldset.day{border:0;margin:0;padding:.25rem 0 0}
+.has-cal fieldset.day:last-of-type{border:0}
+.has-cal fieldset.day legend{padding-inline:0;margin-bottom:.25rem}
+.cal{width:calc(100% + 1.25rem);max-width:26.25rem;margin:.5rem -.625rem 1.25rem;padding:.5rem 0 .375rem;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.cal-month{position:relative}
+.cal table{width:100%;table-layout:fixed;border-collapse:collapse;border-spacing:0}
+.cal caption{box-sizing:border-box;min-height:44px;padding:0 3.25rem;font:400 1.25rem/44px var(--serif);letter-spacing:-.01em;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal caption::first-letter{text-transform:uppercase}
+.cal th{height:2rem;padding:0;font-size:.75rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);text-align:center}
+.cal td{height:44px;padding:0;text-align:center;vertical-align:middle}
+.cal-num{position:relative;display:flex;align-items:center;justify-content:center;width:38px;height:38px;margin:0 auto;border:1px solid transparent;border-radius:50%;font-size:.9375rem;font-variant-numeric:tabular-nums}
+.cal-off .cal-num{color:var(--muted)}
+.cal .cal-day{display:block;width:100%;height:44px;min-height:44px;padding:0;border:0;border-radius:0;background:transparent;color:var(--ink);font-weight:700}
+.cal .cal-day:hover{box-shadow:none}
+.cal .cal-day .cal-num{background:var(--accent-soft);border-color:var(--strong-line)}
+.cal .cal-day[aria-pressed=true] .cal-num{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.cal .cal-day:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+@media (hover:hover){.cal .cal-day:hover .cal-num{border-color:var(--ink)}}
+/* today: a short bar under the number; the day that holds the chosen slot: a dot on its corner, ringed in the colour of the card */
+.cal-today .cal-num{font-weight:700}
+.cal-today .cal-num::before{content:"";position:absolute;left:50%;bottom:4px;width:18px;height:3px;margin-left:-9px;border-radius:2px;background:currentColor}
+.cal .cal-day.has-choice .cal-num::after{content:"";position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
+.cal .cal-day.has-choice:not([aria-pressed=true]) .cal-num{box-shadow:inset 0 0 0 2px var(--ink)}
+.cal .cal-nav{position:absolute;top:0;display:flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;background:transparent;color:var(--ink);border:1px solid var(--strong-line);border-radius:50%}
+.cal .cal-nav:hover{box-shadow:none;border-color:var(--ink)}
+.cal .cal-nav:disabled{cursor:default;color:var(--muted);border-color:var(--line);opacity:.45}
+.cal .cal-nav:disabled:hover{border-color:var(--line)}
+.cal .cal-nav:focus-visible{outline-offset:2px}
+.cal .cal-nav.has-choice::after{content:"";position:absolute;top:0;right:0;width:11px;height:11px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px var(--surface)}
+.cal-prev{left:.375rem}
+.cal-next{right:.375rem}
+@media (max-width:480px){.cal{border-color:transparent;border-radius:0}}
+@media (min-width:481px){.cal{width:100%;margin-inline:0}}
+@media (forced-colors:active){.cal .cal-day .cal-num{border-color:ButtonText}.cal .cal-day[aria-pressed=true] .cal-num{border:3px solid Highlight}.cal-today .cal-num::before,.cal .cal-day.has-choice .cal-num::after,.cal .cal-nav.has-choice::after{background:CanvasText}}
 .summary{background:var(--ok-bg);color:var(--ok);border-left:3px solid var(--ok);border-radius:3px;padding:.75rem 1rem;margin:.75rem 0}
 .field{margin-bottom:1rem}
 .field>label{display:block;font-size:.9375rem;font-weight:650;margin-bottom:.375rem}

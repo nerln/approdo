@@ -97,6 +97,23 @@ export const prettyDate = (date, lang = "es") => longDate(lang).format(at(date))
 export const prettyDay = (date, lang = "es") => shortDate(lang).format(at(date));
 export const prettyMonth = (month, lang = "es") => monthYear(lang).format(at(month + "-01"));
 
+// The seven weekdays of a calendar grid, starting on Monday, in the language of the page: { short, long } for each.
+const weekdayShort = fmt({ weekday: "short" });
+const weekdayLong = fmt({ weekday: "long" });
+export const weekdayNames = (lang = "es") =>
+  Array.from({ length: 7 }, (_, i) => {
+    const d = at(addDays("2024-01-01", i)); // 2024-01-01 is a Monday
+    return { short: weekdayShort(lang).format(d), long: weekdayLong(lang).format(d) };
+  });
+// The weeks of a month ("YYYY-MM"), Monday first: a list of rows of seven cells, each a "YYYY-MM-DD" date or null outside the month.
+export function monthWeeks(month) {
+  const lead = (weekday(month + "-01") + 6) % 7;
+  const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: last }, (_, i) => `${month}-${pad(i + 1)}`)];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
+}
+
 // ---- disponibilidad flexible del mismo día ("Disponible hoy") ----------------
 // Todo en minutos desde las 00:00 del día. Nunca se cruza la medianoche (until <= 1440).
 // Minimum notice (minutes) of the same-day mode: the same figure as the day exception, shortNoticeMinutes in site.config.js.

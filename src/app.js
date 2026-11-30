@@ -225,7 +225,7 @@ async function renderIndex(env, c, L, { error, errorField, values = {}, status =
   const study = reg.activeIds.includes(values && values.study) ? values.study : reg.active;
   const days = await loadDays(c);
   const formToken = await signForm(c.db, c.nowMs);
-  return html(P.indexPage(env, L, { study, days, formToken, error, errorField, values, instant: await instantMode(env, c), turnstileKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITEKEY : "", unconfigured: c.unconfigured, reg }), status);
+  return html(P.indexPage(env, L, { study, days, formToken, error, errorField, values, instant: await instantMode(env, c), turnstileKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITEKEY : "", unconfigured: c.unconfigured, reg, today: c.today }), status);
 }
 
 // ---- reservar -------------------------------------------------------------

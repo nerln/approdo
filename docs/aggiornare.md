@@ -12,6 +12,13 @@ passi, a mano.
 
 ## Che cosa cambia tra una versione e l'altra
 
+- **0.6.0.** Dalla 0.5.0 non c'è nessun passo sul database: non cambia lo schema e non c'è nessuna migrazione. Due cose cambiano da sole nella pagina
+  pubblica, senza che tu tocchi un'impostazione. *Calendario.* Il modulo di prenotazione ha un calendario del mese per scegliere il giorno:
+  i giorni con turni liberi sono pulsanti, gli altri sono muti; toccando un giorno compaiono i suoi orari. Se ci sono giorni aperti in più mesi,
+  due frecce passano da un mese all'altro. Senza JavaScript il calendario non compare e i giorni sono elencati come prima. I testi nuovi
+  (`calLabel`, `calPrev`, `calNext`, `calDay`, `calChosen`, `calShown`) sono in `src/i18n.js` nelle tre lingue e si possono cambiare in `texts` come gli altri.
+  *Scorrimento.* `public/booking.js` è riscritto: a ogni orario scelto la pagina va al primo passo non completo, quando si spunta l'ultima casella
+  porta in vista il pulsante, e con le frecce o scrivendo non si muove. Per questa novità non c'è niente da configurare.
 - **0.5.0.** Dalla 0.4.0 non c'è nessun passo sul database: non cambia lo schema e non c'è nessuna migrazione. Due cose cambiano da sole, senza che tu
   tocchi un'impostazione: il modulo di prenotazione scorre al passo successivo, e l'Agenda ha la panoramica nuova. Il resto si
   comporta come prima finché non cambi un'impostazione. Che cosa cambia sullo schermo:

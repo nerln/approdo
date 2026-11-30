@@ -246,24 +246,23 @@ test("public texts: the new keys exist in every built-in language", () => {
   }
 });
 
-test("with JavaScript: booking.js knows the first step and switches the page without a reload", () => {
+test("with JavaScript: booking.js switches the page without a reload, and the choice of the study leads to the slots", () => {
   const js = readFileSync(new URL("../public/booking.js", import.meta.url), "utf8");
-  assert.match(js, /var ORDER = \["s1", "s2", "s3", "submit"\]/);
   assert.ok(js.includes("showStudy") && js.includes("data-alt-list") && js.includes(":not(:disabled)"));
   const mod = { exports: {} };
   new Function("module", "document", js)(mod, undefined);
-  const { readiness, nextStep } = mod.exports;
+  const { plan, firstIncomplete } = mod.exports;
   const none = { slot: false, name: "", emailValid: false, checks: [] };
-  assert.deepEqual(JSON.parse(JSON.stringify(readiness(none))), { s2: false, s3: false, submit: false }, "no study step: the same as before");
-  assert.equal(readiness({ ...none, study: true }).s1, true);
-  assert.equal(nextStep({ ...none, study: true }, {}), "s1", "choosing the study leads to the slots");
-  assert.equal(nextStep({ ...none, study: true }, { s1: true }), "");
-  assert.equal(nextStep({ ...none, study: true, slot: true }, { s1: true }), "s2");
+  assert.equal(plan({ kind: "study", arrow: false }, none), "s1", "choosing the study leads to the slots");
+  assert.equal(plan({ kind: "study", arrow: false }, { ...none, slot: true }), "", "but not once a slot is chosen");
+  assert.equal(firstIncomplete({ ...none, slot: true }), "s2");
 });
 
 // ---- the single-study page, byte for byte ------------------------------------------------------------------------------------------
-// The golden hashes were taken with the code of the commit before this feature (the home page in every language, form token removed),
-// for the shipped test configurations. A configuration that is not listed fails the test, with the way to regenerate its entry.
+// The golden hashes were first taken with the code of the commit before this feature (the home page in every language, form token removed),
+// for the shipped test configurations. In 0.6.0 they were taken again for the month calendar: the page of 0.5.0 with the block
+// <div class="cal" id="cal" ...> removed and the data-date attributes of the day fieldsets removed is byte for byte the old page.
+// A configuration that is not listed fails the test, with the way to regenerate its entry.
 test("the page with one open study is byte for byte what it was", async () => {
   const gold = JSON.parse(readFileSync(new URL("./golden_home.json", import.meta.url), "utf8"));
   const key = createHash("sha256").update(JSON.stringify(C)).digest("hex").slice(0, 16);

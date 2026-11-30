@@ -1,7 +1,7 @@
 // Public pages, in the configured languages. Sin cookies y sin scripts en línea.
-// Un único archivo propio (/booking.js) mejora el resumen del turno; todo funciona sin él.
+// Un único archivo propio (/booking.js) mejora el resumen del turno y el calendario del mes; todo funciona sin él.
 import { esc } from "./util.js";
-import { prettyDate, prettyDay, addMinutes, SESSION_MINUTES, shortHold, clockLocal, localToUtc } from "./slots.js";
+import { prettyDate, prettyDay, prettyMonth, weekdayNames, monthWeeks, addMinutes, SESSION_MINUTES, shortHold, clockLocal, localToUtc } from "./slots.js";
 import { C, LANGS, DEFAULT_LANG, LANG_REGISTRY, declarationsFor } from "./config.js";
 import { pathFor } from "./paths.js";
 import { baseUrl, relayOn, noLinks, googleCalUrl } from "./mail.js";
@@ -165,6 +165,42 @@ function studiesCard(S, lang, reg) {
 `;
 }
 
+// The month calendar for choosing the day (step 1). It stays hidden without the script (public/booking.js shows it and then shows only the
+// slots of the chosen day); the list of the days below it is what a visitor without the script uses. One month view for each calendar month
+// that holds at least one day with a free slot, Monday first. `days` are the days the form lists, `today` is the local date of the request.
+// Every month view is padded to the same number of weeks, so that going from one month to the next does not move what lies below.
+function calendarHtml(S, lang, days, today) {
+  const byDate = new Map(days.filter((d) => d.slots.length).map((d) => [d.date, d]));
+  const months = [...new Set([...byDate.keys()].map((k) => k.slice(0, 7)))].sort();
+  if (!months.length) return "";
+  const head = `<thead><tr>${weekdayNames(lang).map((w) => `<th scope="col"><span aria-hidden="true">${esc(w.short)}</span><span class="sr-only">${esc(w.long)}</span></th>`).join("")}</tr></thead>`;
+  const rows = Math.max(...months.map((m) => monthWeeks(m).length));
+  const chevron = (path) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+  const cell = (date) => {
+    if (!date) return "<td></td>";
+    const d = byDate.get(date);
+    const num = `<span class="cal-num">${Number(date.slice(8))}</span>`;
+    const now = date === today;
+    if (!d) return `<td class="cal-off${now ? " cal-today" : ""}">${num}</td>`;
+    const label = S.calDay(prettyDay(date, lang) + (d.flex || d.short ? S.todayTag : ""), d.slots.length);
+    return `<td${now ? ' class="cal-today"' : ""}><button type="button" class="cal-day" data-date="${date}" aria-pressed="false" aria-label="${esc(label)}"${now ? ' aria-current="date"' : ""}>${num}</button></td>`;
+  };
+  const views = months.map((m, i) => {
+    const weeks = monthWeeks(m);
+    const body = [...weeks.map((w) => `<tr>${w.map(cell).join("")}</tr>`), ...Array(rows - weeks.length).fill(`<tr aria-hidden="true">${"<td></td>".repeat(7)}</tr>`)].join("\n");
+    const nav = months.length > 1
+      ? `<button type="button" class="cal-nav cal-prev" aria-label="${esc(S.calPrev)}"${i === 0 ? " disabled" : ""}>${chevron("M15 6l-6 6 6 6")}</button><button type="button" class="cal-nav cal-next" aria-label="${esc(S.calNext)}"${i === months.length - 1 ? " disabled" : ""}>${chevron("M9 6l6 6-6 6")}</button>`
+      : "";
+    return `<div class="cal-month" data-month="${m}"${i === 0 ? "" : " hidden"}>${nav}<table><caption>${esc(prettyMonth(m, lang))}</caption>${head}<tbody>
+${body}
+</tbody></table></div>`;
+  });
+  return `<div class="cal" id="cal" role="group" aria-label="${esc(S.calLabel)}" data-chosen="${esc(S.calChosen)}" data-shown="${esc(S.calShown)}" hidden>
+${views.join("\n")}
+<p class="sr-only" id="cal-live" aria-live="polite"></p></div>
+`;
+}
+
 // How one study looks on the landing page, in one language (the preview of the admin panel). `view` is a study of the registry.
 export function studyPreviewHtml(lang, view) {
   const S = T[lang];
@@ -176,7 +212,7 @@ export function studyPreviewHtml(lang, view) {
 
 // reg: the registry of the studies (src/db.js getRegistry). While the studies come from site.config.js (reg.table false, or no reg)
 // the page is built from the configuration alone; once they come from the panel, their texts, declarations and list replace the built-in ones.
-export function indexPage(env, L, { study, days, formToken, error, errorField = "", values = {}, turnstileKey, instant = false, unconfigured = false, reg = null }) {
+export function indexPage(env, L, { study, days, formToken, error, errorField = "", values = {}, turnstileKey, instant = false, unconfigured = false, reg = null, today = "" }) {
   const S = T[L.lang];
   const sv = reg && reg.table ? reg.studies.find((x) => x.id === study) : null;
   const rt = sv ? resolveTexts(L.lang, sv) : null;
@@ -197,7 +233,7 @@ export function indexPage(env, L, { study, days, formToken, error, errorField = 
   const slotsHtml = days
     .map((d) => {
       const day = prettyDay(d.date, L.lang);
-      return `<fieldset class="day"><legend>${esc(day + (d.flex || d.short ? S.todayTag : ""))}</legend><div class="slots">${d.slots
+      return `<fieldset class="day" data-date="${d.date}"><legend>${esc(day + (d.flex || d.short ? S.todayTag : ""))}</legend><div class="slots">${d.slots
         .map((t) => {
           const val = `${d.date}T${t}`;
           const label = S.slotLabel(day, t, addMinutes(t, SESSION_MINUTES));
@@ -235,7 +271,7 @@ export function indexPage(env, L, { study, days, formToken, error, errorField = 
     ? `<form method="post" action="${esc(pp(L, "/reservar"))}" id="book-form" novalidate>
 <p class="note">${esc(S.requiredNote)}</p>
 ${studyStep}<div class="step"><h3 class="step-title" id="s1"><span class="num">${n(1)}</span>${esc(S.step1)}</h3><p class="note">${esc(S.step1Help)}</p>
-${slotsHtml}</div>
+${calendarHtml(S, L.lang, days, today)}${slotsHtml}</div>
 <div class="step"><h3 class="step-title" id="s2"><span class="num">${n(2)}</span>${esc(S.step2)}</h3><p class="note">${esc(mailText(L.lang, "step2Help", relayOn(env)))}</p>
 <p class="field"><label for="name">${esc(S.nameL)}</label><input id="name" name="name" type="text" maxlength="40" required autocomplete="nickname" value="${v("name")}"${inv("name")}></p>
 <p class="field"><label for="email">${esc(S.emailL)}</label><input id="email" name="email" type="email" maxlength="120" required autocomplete="email" value="${v("email")}"${inv("email")}></p>

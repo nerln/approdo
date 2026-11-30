@@ -23,6 +23,13 @@ Sessioni di qualsiasi durata, con orari di inizio fissi scelti da te (per esempi
   ([LICENSE](LICENSE)).
 - Un conteggio anonimo d'uso, attivo di default e che si spegne con una riga (qui sotto).
 
+## Novità della 0.6.0
+
+- **Un calendario del mese per scegliere il giorno.** Il modulo mostra un mese alla volta, con i giorni che hanno turni liberi in evidenza e, per chi usa un lettore di schermo, il numero di turni liberi. Toccando un giorno compaiono i suoi orari; un orario scelto in un altro giorno resta scelto, e il suo giorno porta un segno. Senza JavaScript il modulo elenca i giorni come prima.
+- **Un modulo che scorre dove deve.** Ogni volta che si sceglie un orario (anche dopo un errore) la pagina passa al primo passo non completo, porta il pulsante in vista quando si spunta l'ultima casella, non si muove mentre si scrive o si scorrono gli orari con le frecce, e controlla di essere arrivata. Senza lo script funziona lo stesso, solo senza lo scorrimento.
+
+Per aggiornare dalla 0.5.0 non c'è nessun passo sul database. Vedi [docs/aggiornare.md](docs/aggiornare.md).
+
 ## Novità della 0.5.0
 
 - **Aprire più giorni in una volta.** Nel calendario spunti i giorni (o scegli un giorno della settimana) e li apri o li chiudi con un solo pulsante.
@@ -137,7 +144,7 @@ con `--dry-run` mostra i comandi senza eseguirli. I passi uno per uno sono in `A
 
 **Il partecipante** apre l'indirizzo del sito (anche da un QR sul cartello), nella lingua del suo browser o in quella che sceglie.
 Legge di che studio si tratta, sceglie un giorno e un'ora tra quelli aperti, scrive un nome o alias e l'e-mail, spunta le
-dichiarazioni e prenota. La pagina passa al passo successivo da sola, appena quello prima è completo. Con più studi aperti il primo passo è «Quale studio?». Riceve un'e-mail con un pulsante (o un codice di sei cifre) per confermare entro due ore, poi
+dichiarazioni e prenota. Scegliere un orario porta al primo passo ancora da completare, e spuntare l'ultima dichiarazione porta il pulsante in vista. Con più studi aperti il primo passo è «Quale studio?». Riceve un'e-mail con un pulsante (o un codice di sei cifre) per confermare entro due ore, poi
 l'e-mail di conferma con giorno, ora, luogo e file per il calendario, e il giorno prima un promemoria. Può annullare con un
 link. Il sito non usa cookie per chi prenota.
 
@@ -483,6 +490,7 @@ sezione "Tearing down".
 | `AGENTS.md` | La procedura di pubblicazione per un assistente IA |
 | `scripts/setup.mjs`, `setup.sh` | Installazione da terminale (database in UE) di tutto ciò che non richiede password. Si ferma (codice 1) finché in `site.config.js` c'è un segnaposto, e avvisa finché `privacyReviewed` è `false` |
 | `scripts/preview.mjs` | L'anteprima locale in memoria |
+| `scripts/e2e-booking.mjs` | Prove del modulo di prenotazione (calendario e scorrimento automatico) in un browser senza finestra, su un'anteprima in funzione con una configurazione finita; come lanciarlo è nell'intestazione del file |
 | `scripts/check-contrast.mjs` | Controllo dei contrasti delle due tavolozze nei due temi |
 | `wrangler.jsonc` | Configurazione del Worker Cloudflare: nome, database D1, file statici. Con il pulsante il database lo crea Cloudflare; lo script scrive qui il `database_id` |
 | `package.json` | Comandi (`npm run deploy`, che è soltanto `wrangler deploy`, `npm run dev`, `npm run build:schema`, i test) e le descrizioni dei campi che il pulsante chiede |
