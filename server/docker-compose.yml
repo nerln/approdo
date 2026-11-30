@@ -1,0 +1,27 @@
+# Approdo with Docker Compose. From the root of the repository:
+#   cp server/env.example .env.server      then edit .env.server (no quotes around values: Compose keeps them)
+#   docker compose -f server/docker-compose.yml up -d --build
+# The site then answers on 127.0.0.1:8080 of this machine, for the reverse proxy of the machine (docs/server.md).
+services:
+  approdo:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    # The values of .env.server become environment variables of the container.
+    env_file: ../.env.server
+    environment:
+      # A proxy on this machine reaches the container through the bridge network: believe one proxy.
+      TRUST_PROXY: "1"
+    ports:
+      # Only this machine can reach it. Never publish it as "8080:8080" without a firewall: then anybody could skip the proxy.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - approdo-data:/data
+      # site.config.js is yours: edit it on the host and restart the container, no rebuild needed.
+      - ../site.config.js:/app/site.config.js:ro
+    # SIGTERM, then 20 seconds for the requests in progress, then the container is killed.
+    stop_grace_period: 20s
+
+volumes:
+  approdo-data:

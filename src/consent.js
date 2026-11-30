@@ -8,7 +8,7 @@
 import { C, DEFAULT_LANG, LANG_REGISTRY, orgFor } from "./config.js";
 import { T, BUILTIN_TEXTS } from "./i18n.js";
 import { esc } from "./util.js";
-import { AT } from "./admin_texts.js";
+import { textsFor } from "./admin_texts.js";
 import { SESSION_MINUTES, nowLocal } from "./slots.js";
 import { CONSENT_FIELDS, resolveTexts } from "./studies.js";
 
@@ -240,7 +240,7 @@ const versionDate = (lang, view, today) => {
 // A complete page (it does not use the layout of the site: it is a sheet to print, black on white in both themes, with no navigation).
 // backHref: the link back to the editor (admin language). The study and the language have been validated by the caller.
 // today: the local date, for a study that was never changed.
-export function consentSheetPage(lang, view, backHref, today = "") {
+export function consentSheetPage(lang, view, backHref, today = "", adminLang = C.adminLanguage) {
   const S = SHEET[lang];
   const R = resolveConsent(lang, view);
   const org = orgFor(lang);
@@ -256,7 +256,7 @@ export function consentSheetPage(lang, view, backHref, today = "") {
   const statement = `<p class="sheet-statement">${esc(S.stmtPre)} <span class="sheet-blank"></span>${esc(R.adult ? S.stmtAdult : S.stmtNoAdult)}</p>`;
   const body = R.researcherFirst ? `${researcher}${statement}${perms}${block(S.participant)}` : `${statement}${perms}${block(S.participant)}${researcher}`;
   const consent = `<section class="sheet-sec sheet-consent" id="s-consent"><h2>${esc(S.consentTitle)}</h2>${body}<p class="sheet-copies">${esc(S.copies)}</p></section>`;
-  const t = AT.consent;
+  const t = textsFor(adminLang).consent;
   const lab = [org.group, org.university, org.unit].filter(Boolean).join(" · ");
   const gaps = countGaps(f, R.perms);
   return `<!doctype html>

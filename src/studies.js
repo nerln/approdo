@@ -4,9 +4,9 @@
 // Everything a researcher types here is PLAIN TEXT. It is cleaned on the way in (control and bidirectional characters out), checked
 // against the limits below, stored as JSON with a fixed set of keys (an unknown key is dropped, so nothing typed can become a key path),
 // and escaped by whoever renders it (src/pages.js, src/admin.js, src/mail.js, the CSV helper).
-import { C, LANGS, KNOWN_LANGS, declarationsFor } from "./config.js";
+import { C, LANGS, KNOWN_LANGS, ADMIN_LANGS, declarationsFor } from "./config.js";
 import { T } from "./i18n.js";
-import { AT } from "./admin_texts.js";
+import { textsFor } from "./admin_texts.js";
 
 // Limits of what the researcher STORES (a text left as the built-in one is stored as empty and has no limit).
 export const LIMITS = Object.freeze({ name: 60, target: 9999, outside: 9999, title: 160, lead: 1200, does: 2000, req: 300, reqs: 20 });
@@ -147,8 +147,11 @@ export function fallbackTexts(lang, id) {
 const emptyTexts = () => Object.fromEntries(LANGS.map((l) => [l, { title: "", lead: "", does: "", reqs: [] }]));
 
 // How the configuration names its studies in the panel (the panel's own words, before anybody renames them).
-const SN_ADMIN = C.studyName[C.adminLanguage] || C.studyName[LANGS[0]];
-export const legacyName = (id) => (id === "study2" ? AT.set.study2 : C.twoStudies ? AT.set.study1 : SN_ADMIN.charAt(0).toUpperCase() + SN_ADMIN.slice(1));
+export const legacyName = (id, adminLang = C.adminLanguage) => {
+  const AT = textsFor(adminLang);
+  const sn = C.studyName[adminLang] || C.studyName[LANGS[0]];
+  return id === "study2" ? AT.set.study2 : C.twoStudies ? AT.set.study1 : sn.charAt(0).toUpperCase() + sn.slice(1);
+};
 export const defaultDeclarations = () => ({ epilepsy: C.declarations.epilepsy, vestibular: C.declarations.vestibular === "always" });
 
 // The ids of the studies the configuration defines.
@@ -158,7 +161,10 @@ export const isSeededId = (id) => configIds().includes(id);
 // True while the studies are exactly the ones of the configuration with the names the panel gave them (nothing renamed, nothing added):
 // then the exports and the notices name them the way they always did ("1", "2", "Study 1"), so that saving a study without changing it
 // changes none of them.
-export const usesConfigNames = (reg) => reg.studies.length === configIds().length && reg.studies.every((x) => isSeededId(x.id) && x.name === oneLine(legacyName(x.id)).slice(0, LIMITS.name));
+// The names were written in the admin language of the moment, and the researcher can change that language afterwards, so a name
+// written in any admin language counts.
+export const usesConfigNames = (reg, adminLang = C.adminLanguage) => reg.studies.length === configIds().length
+  && reg.studies.every((x) => isSeededId(x.id) && [adminLang, ...ADMIN_LANGS].some((l) => x.name === oneLine(legacyName(x.id, l)).slice(0, LIMITS.name)));
 
 // The studies the configuration defines, as they are written to the table by the first save: with EMPTY texts (the page keeps showing
 // the configuration's texts), so that saving changes nothing nobody changed.
@@ -193,10 +199,12 @@ export function autoPublicState(view, reg) {
   const at = reg.studies.findIndex((x) => x.id === view.id), act = reg.studies.findIndex((x) => x.id === reg.active);
   return at < act ? "done" : "later";
 }
+// The ids of the studies that take bookings (a registry from before several could be open has only `active`).
+export const openIds = (reg) => reg.activeIds || [reg.active];
 // "now" (the active study), or its state: the one stored, else the automatic one.
-export const publicStateOf = (view, reg) => (view.id === reg.active ? "now" : view.publicState || autoPublicState(view, reg));
+export const publicStateOf = (view, reg) => (openIds(reg).includes(view.id) ? "now" : view.publicState || autoPublicState(view, reg));
 // The studies the public page lists: not archived, and the active one or any that is listed (not hidden).
-export const publicStudies = (reg) => reg.studies.filter((x) => !x.archived && (x.id === reg.active || publicStateOf(x, reg) !== "hidden"));
+export const publicStudies = (reg) => reg.studies.filter((x) => !x.archived && (openIds(reg).includes(x.id) || publicStateOf(x, reg) !== "hidden"));
 
 // ---- what comes from the form ---------------------------------------------------------------------------------------------------
 export const FIELD = (name, lang) => `${name}_${lang}`;
@@ -277,4 +285,15 @@ export function progressOf(view, counts) {
   const upcoming = (counts && counts.upcoming) || 0;
   const target = view.target;
   return { done, site, outside, upcoming, target, remaining: target ? Math.max(0, target - done) : null, pct: target ? Math.min(100, Math.floor((done * 100) / target)) : null };
+}
+
+// The parts of the stacked bar of the overview: done through the site, done outside the site, still booked and missing. They add up to the
+// target (total === target) while the target is not reached; once it is reached nothing is booked or missing and the parts are the done
+// ones (total = done). Still booked is counted only up to what is missing, so that the parts never exceed the target. null without a target.
+export function stackedParts(p) {
+  if (!p || !p.target) return null;
+  const missing = Math.max(0, p.target - p.done);
+  const booked = Math.min(p.upcoming, missing);
+  const parts = { site: p.site, outside: p.outside, booked, missing: missing - booked };
+  return { ...parts, total: parts.site + parts.outside + parts.booked + parts.missing };
 }

@@ -4,11 +4,26 @@ Aggiornare vuol dire: prendere il codice nuovo e pubblicare di nuovo. Il databas
 pubblicazione (paragrafo 3: non c'è nessuna migrazione da lanciare). Le tue password (su Cloudflare) e il tuo `site.config.js`
 non cambiano.
 
+Se il sito gira su un server tuo (cartella `server/`), si aggiorna in un altro modo: fai un backup, metti il codice nuovo al suo
+posto e riavvia il servizio. Il database si aggiorna da solo, alla prima visita. I passi sono in [server.md](server.md) (in inglese).
+
 Se hai un assistente IA, puoi scrivergli: "Leggi AGENTS.md, sezione Updating, e aggiorna il sito". Qui sotto ci sono gli stessi
 passi, a mano.
 
 ## Che cosa cambia tra una versione e l'altra
 
+- **0.5.0.** Dalla 0.4.0 non c'è nessun passo sul database: non cambia lo schema e non c'è nessuna migrazione. Due cose cambiano da sole, senza che tu
+  tocchi un'impostazione: il modulo di prenotazione scorre al passo successivo, e l'Agenda ha la panoramica nuova. Il resto si
+  comporta come prima finché non cambi un'impostazione. Che cosa cambia sullo schermo:
+  - *Agenda.* In cima c'è una panoramica nuova: quattro cifre, «Richiede attenzione», oggi e domani, l'avanzamento. Ogni giorno del
+    calendario ha una casella: spunti più giorni e li apri o li chiudi con un solo pulsante (fino a 60). La legenda del calendario è cambiata.
+  - *Studi.* Al posto di «Attiva questo studio» c'è un interruttore «Accetta prenotazioni: Sì / No» per ogni studio. Lo studio che era attivo
+    resta l'unico aperto, e la pagina pubblica è la stessa di prima. Con più studi aperti il modulo comincia con «Quale studio?». Uno
+    studio aperto non si archivia.
+  - *Lingua del pannello.* In Impostazioni c'è la scelta fra spagnolo, inglese e italiano. Finché non la scegli vale `adminLanguage` di
+    `site.config.js`, che ora può essere anche `"en"`. La scelta è nella tabella `settings` (chiave `admin_lang`).
+  - *Pagina pubblica.* Il modulo scorre da solo al passo successivo (`public/booking.js`; senza lo script il modulo funziona come prima).
+  - *Server tuo.* C'è la cartella `server/`, con le istruzioni in [server.md](server.md). Chi usa Cloudflare non deve fare niente.
 - **0.4.0: la pausa giornaliera.** Nel pannello, in Impostazioni, c'è una sezione «Pausa (per esempio il pranzo)»: scrivi «dalle» e
   «alle» e salvi. In quell'intervallo il sito non offre nessun turno, in nessun giorno: né nei giorni già aperti né in «Disponibile
   oggi», che riprende appena la pausa finisce. Le prenotazioni già fatte nella pausa restano com'erano. Per questa novità non c'è

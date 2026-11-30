@@ -16,8 +16,8 @@ test("B13 'Hoy y mañana' es el primer bloque: hora, nombre, estado, correo sele
   assert.ok(h.indexOf('id="now-title"') < h.indexOf('id="cal-title"'), "antes del calendario");
   assert.match(h, /<h2 id="now-title">Hoy y mañana<\/h2>/);
   const now = h.slice(h.indexOf('id="now-title"'), h.indexOf('id="cal-title"'));
-  assert.match(now, /Hoy: lunes, 16 de noviembre <span class="count">1 reserva<\/span>/);
-  assert.match(now, /Mañana: martes, 17 de noviembre <span class="count">2 reservas<\/span>/);
+  assert.match(now, /<strong>Hoy<\/strong> lunes, 16 de noviembre <span class="count">1 reserva<\/span>/);
+  assert.match(now, /<strong>Mañana<\/strong> martes, 17 de noviembre <span class="count">2 reservas<\/span>/);
   assert.match(now, /12:15–13:00<\/span> <strong>Ana &lt;i&gt;<\/strong> <span class="tag t-confirmed">Confirmada<\/span>/);
   assert.ok(!now.includes("Canc"), "las canceladas no salen");
   assert.match(now, /<span class="addr">ana@unidemo\.es<\/span>/);

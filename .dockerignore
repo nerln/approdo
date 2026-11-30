@@ -1,0 +1,17 @@
+# Nothing of this goes into the image: secrets, data, and what the server does not need to run.
+.git
+node_modules
+data
+backups
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+test
+test-generic
+stats-collector
+docs
+config
+scripts
+apps-script
+*.md

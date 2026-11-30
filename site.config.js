@@ -44,7 +44,7 @@ export default {
   // Only these languages get a language switch, hreflang tags and the short paths /it, /en.
   languages: ["it", "en"],
 
-  // Language of the admin panel: "es" or "it".
+  // Language of the admin panel: "es", "en" or "it". The researcher can choose another one in Settings; this is the one used until then.
   adminLanguage: "it",
 
   // ===== SESSIONS AND SLOTS ===================================================================================

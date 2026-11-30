@@ -17,6 +17,9 @@ const fields = (o = {}) => ({ name: "Study", target: "", ...blank(), ...o });
 const row = (DB, id) => DB.raw.prepare("SELECT data, updated_at FROM studies WHERE id = ?").get(id);
 const stored = (DB, id) => parseStored(row(DB, id).data);
 const has = (html, t) => html.includes(esc(t));
+// One entry of the legend of the stacked bar in the agenda: kind is site, outside, booked or missing.
+const LEG = { site: "legendSite", outside: "legendOutside", booked: "legendBooked", missing: "legendMissing" };
+const legendHas = (html, kind, n) => html.includes(`<i class="stk-sw sw-${kind}" aria-hidden="true"></i><span>${esc(AT.overview[LEG[kind]])}</span> <strong>${n}</strong>`);
 let k = 0;
 function attended(DB, study, n = 1) {
   for (let i = 0; i < n; i++) {
@@ -150,9 +153,7 @@ test("the quick form: set, +1, the cap, an empty and an invalid value", async ()
   assert.equal(stored(DB, id).outside, 4);
   let page = await adminGet(env, s, "?s=agenda");
   assert.ok(has(page, AT.progress.of(6, 10)), "2 on the site + 4 outside");
-  assert.ok(has(page, AT.progress.parts(2, 4)));
-  assert.ok(has(page, AT.progress.remaining(4)));
-  assert.match(page, /<progress class="prog" max="10" value="6"[^>]*>60%<\/progress>/);
+  assert.ok(legendHas(page, "site", 2) && legendHas(page, "outside", 4) && legendHas(page, "missing", 4));
   // the redirect shows the message
   const flash = await adminGet(env, s, loc(r).search + "&s=agenda");
   assert.ok(has(flash, AT.flash["study-outside"]));
@@ -285,31 +286,34 @@ test("the progress shows the sum, and the line with the two parts only when outs
   const id = await create(env, s, { name: "Sum", target: "10" });
   await adminDo(env, s, `study:${id}`, { s: "studies" });
   attended(DB, id, 3);
-  for (const qs of ["?s=agenda", `?s=studies&st=${id}`]) {
-    const page = await adminGet(env, s, qs);
-    assert.ok(has(page, AT.progress.of(3, 10)), qs);
-    assert.ok(has(page, AT.progress.remaining(7)));
-    assert.ok(!page.includes('class="prog-parts note"'), "no parts line without outside");
+  {
+    const page = await adminGet(env, s, "?s=agenda");
+    assert.ok(has(page, AT.progress.of(3, 10)));
+    assert.ok(legendHas(page, "site", 3) && legendHas(page, "outside", 0) && legendHas(page, "missing", 7));
+    const list = await adminGet(env, s, `?s=studies&st=${id}`);
+    assert.ok(has(list, AT.progress.of(3, 10)) && has(list, AT.progress.remaining(7)));
+    assert.ok(!list.includes('class="prog-parts note"'), "no parts line without outside");
   }
   await adminDo(env, s, `study-save:${id}`, { s: "studies", ...fields({ name: "Sum", target: "10", outside: "4" }) });
-  for (const qs of ["?s=agenda", `?s=studies&st=${id}`]) {
-    const page = await adminGet(env, s, qs);
-    assert.ok(has(page, AT.progress.of(7, 10)), qs);
-    assert.ok(has(page, AT.progress.remaining(3)));
-    assert.ok(has(page, AT.progress.parts(3, 4)));
-    assert.match(page, /<progress class="prog" max="10" value="7"[^>]*>70%<\/progress>/);
+  {
+    const page = await adminGet(env, s, "?s=agenda");
+    assert.ok(has(page, AT.progress.of(7, 10)));
+    assert.ok(legendHas(page, "site", 3) && legendHas(page, "outside", 4) && legendHas(page, "missing", 3));
+    const list = await adminGet(env, s, `?s=studies&st=${id}`);
+    assert.ok(has(list, AT.progress.of(7, 10)) && has(list, AT.progress.remaining(3)) && has(list, AT.progress.parts(3, 4)));
+    assert.match(list, /<progress class="prog" max="10" value="7"[^>]*>70%<\/progress>/);
   }
   // more than needed: reached
   await adminDo(env, s, `study-save:${id}`, { s: "studies", ...fields({ name: "Sum", target: "10", outside: "30" }) });
   const over = await adminGet(env, s, "?s=agenda");
   assert.ok(has(over, AT.progress.of(33, 10)) && has(over, AT.progress.reached));
-  assert.match(over, /<progress class="prog" max="10" value="10"/);
+  assert.ok(!over.includes('<rect class="sw-missing"'), "nothing missing once the target is reached");
   // no target: the list line counts it and shows the parts and the form
   await adminDo(env, s, `study-save:${id}`, { s: "studies", ...fields({ name: "Sum", target: "", outside: "4" }) });
   const none = await adminGet(env, s, `?s=studies&st=${id}`);
   assert.ok(has(none, AT.studies.doneNoTarget(7, 0)) && has(none, AT.progress.parts(3, 4)));
   quickForm(none, id, "st");
-  assert.ok(!(await adminGet(env, s, "?s=agenda")).includes("<progress"));
+  assert.ok(!(await adminGet(env, s, "?s=agenda")).includes('class="stack"'), "no bar without a target");
 });
 
 test("both admin languages have the same new keys, and the singular and the numbers read right", () => {

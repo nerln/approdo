@@ -173,7 +173,7 @@ test("E33 invitar: la respuesta es la página (200), con recuentos, asunto y tex
   assert.equal(m.calls.length, 0, "no se envía nada");
   const h = await r.text();
   assert.match(h, /<h2 id="now-title">/, "es la página de administración");
-  assert.doesNotMatch(h, /<script/i); assert.doesNotMatch(h, /<script>alert/);
+  assert.doesNotMatch(h, /<script(?![^>]*\ssrc="\/admin\.js")/i); assert.doesNotMatch(h, /<script>alert/);
   assert.match(h, /Válidas, en la invitación: <strong>5<\/strong>/); // ana, bea, viejo, a+b, a&b
   assert.match(h, /Repetidas \(descartadas\): <strong>1<\/strong>/);
   assert.match(h, /No válidas: <strong>3<\/strong>.*mal@.*script&gt;alert\(1\)&lt;\/script.*x@y/s);

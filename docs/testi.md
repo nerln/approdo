@@ -52,7 +52,10 @@ Il testo che scrivi non viene modificato, quindi è tuo anche il compito di mett
 ## Che cosa NON si riscrive da `texts`
 
 Le e-mail ai partecipanti, l'evento di calendario e il pannello hanno i loro testi in `src/mail.js` e `src/admin_texts.js`, non in
-`texts`. Usano i nomi e i numeri della configurazione (firma, luogo, durata, preavviso) e il nome dello studio: gli oggetti delle
+`texts`. Il pannello ha tre serie complete di testi (`es`, `en`, `it`, tutte con la stessa struttura): quella in uso la sceglie chi
+gestisce il sito in Impostazioni, e sono le stesse parole anche nelle e-mail che riceve, nei CSV e nel foglio di consenso. Il testo
+spagnolo non si modifica da `texts`; per una nuova lingua del pannello servono una serie completa in `src/admin_texts.js` e la lingua in
+`ADMIN_LANGS` di `src/config.js`. Le e-mail e il pannello usano i nomi e i numeri della configurazione (firma, luogo, durata, preavviso) e il nome dello studio: gli oggetti delle
 e-mail, il titolo dell'evento di calendario e l'oggetto dei messaggi che prepari dal pannello dicono «studio di ricerca» (in
 inglese «research study», in spagnolo «estudio de investigación») finché non scrivi il tuo in `studyName` (per esempio
 `studyName: { it: "studio sulla lettura", en: "reading study" }`). Le altre frasi di quei messaggi non si cambiano da `texts`.

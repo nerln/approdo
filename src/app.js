@@ -117,7 +117,7 @@ async function route(request, env, c, url, path, L) {
   // Direcciones cortas para los carteles: /es, /en, /it (solo los idiomas configurados) abren el inicio en ese idioma.
   if (/^\/[a-z]{2}$/.test(path) && LANGS.includes(path.slice(1)) && (m === "GET" || m === "HEAD"))
     return new Response(null, { status: 302, headers: { location: `/?lang=${path.slice(1)}`, "cache-control": "no-store" } });
-  if (path === "/" && m === "GET") return renderIndex(env, c, L);
+  if (path === "/" && m === "GET") return renderIndex(env, c, L, { values: { study: url.searchParams.get("study") || "" } });
   if (path === "/condiciones" && m === "GET") return html(P.termsPage(env, L));
   if (path === "/privacidad" && m === "GET") return html(P.privacyPage(env, L, { instant: await instantMode(env, c) }));
   if (path === "/reservar") return m === "POST" ? book(request, env, c, L) : new Response(null, { status: 303, headers: { location: lk(L, "/") } });
@@ -219,9 +219,10 @@ async function loadDays(c, { grace = 0 } = {}) {
 // ¿Las reservas se confirman al momento? Solo cuenta con el correo activado (sin correo siempre es al momento).
 const instantMode = async (env, c) => relayOn(env) && (await D.getConfirmMode(c.db)) === "instant";
 
-async function renderIndex(env, c, L, { error, errorField, values, status = 200 } = {}) {
+async function renderIndex(env, c, L, { error, errorField, values = {}, status = 200 } = {}) {
   const reg = await D.getRegistry(c.db);
-  const study = reg.active;
+  // The study shown in full: the one asked for (?study= or the form) when it takes bookings, else the first one by position.
+  const study = reg.activeIds.includes(values && values.study) ? values.study : reg.active;
   const days = await loadDays(c);
   const formToken = await signForm(c.db, c.nowMs);
   return html(P.indexPage(env, L, { study, days, formToken, error, errorField, values, instant: await instantMode(env, c), turnstileKey: env.TURNSTILE_SECRET ? env.TURNSTILE_SITEKEY : "", unconfigured: c.unconfigured, reg }), status);
@@ -271,7 +272,7 @@ async function book(request, env, c, L) {
   // Honeypot: un robot rellena este campo. Respuesta como si todo fuera bien, sin guardar nada.
   if (get("web") !== "") return html(P.pendingPage(env, L, get("email")));
 
-  const values = { slot: get("slot"), name: get("name"), email: get("email"), noepi: get("noepi"), vestibular: get("vestibular"), accept: get("accept"), future: get("future") };
+  const values = { study: get("study"), slot: get("slot"), name: get("name"), email: get("email"), noepi: get("noepi"), vestibular: get("vestibular"), accept: get("accept"), future: get("future") };
   // Solo "1" (lo que manda la casilla) cuenta como consentimiento: cualquier otro valor se ignora.
   values.future = values.future === "1" ? "1" : "";
   const redo = (msg, status = 400, field = "") => renderIndex(env, c, L, { error: msg, errorField: field, values, status });
@@ -288,7 +289,10 @@ async function book(request, env, c, L) {
   }
 
   const reg = await D.getRegistry(db);
-  const study = reg.active;
+  // The study comes from the form and must be one that takes bookings. With only one open the form has no choice and that one is used.
+  if (values.study !== "" && !reg.activeIds.includes(values.study)) return redo(S.err.studyBad, 400, "study");
+  if (values.study === "" && reg.activeIds.length > 1) return redo(S.err.studyPick, 400, "study");
+  const study = values.study || reg.active;
   const [date, time] = values.slot.split("T");
   if (!isRealDate(date || "") || !TIME_RE.test(time || "")) return redo(S.err.pick, 400, "slot");
   if (values.name.length < 1 || values.name.length > 40) return redo(S.err.name, 400, "name");
@@ -297,6 +301,12 @@ async function book(request, env, c, L) {
   if (isDisposable(values.email)) return redo(S.err.disposable, 400, "email");
   // The declarations asked by the form (site.config.js: declarations, twoStudies) are checked here as well, not only in the browser.
   const decl = D.declarationsOf(reg, study);
+  // Without JavaScript the declarations of the study that was chosen after the page was drawn could not be ticked (their pane is hidden):
+  // the form says which study it showed ("shown"; the script does not send it). When the choice is another study and its declarations are
+  // missing, the page is drawn again with that study shown and the other typed values kept, with no error.
+  if (get("shown") !== "" && get("shown") !== study && ((decl.epilepsy && !values.noepi) || (decl.vestibular && !values.vestibular))) {
+    return renderIndex(env, c, L, { values: { ...values, noepi: "", vestibular: "" } });
+  }
   if (decl.epilepsy && !values.noepi) return redo(S.err.noepi, 400, "noepi");
   if (decl.vestibular && !values.vestibular) return redo(S.err.vest, 400, "vestibular");
   if (!values.accept) return redo(S.err.accept, 400, "accept");
@@ -339,7 +349,7 @@ async function book(request, env, c, L) {
     // Si el correo falla la reserva sigue confirmada: la página siguiente tiene todo lo necesario.
     const res = await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, b, { code, instant: true }) });
     if (!res.ok) await D.setSetting(db, "mail_fail_last", JSON.stringify({ at: c.now.toISOString(), error: scrubErr(res.error) }));
-    if ((await mails24h(c)) < MAIL_ADMIN_SKIP) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "confirmed", await withStudyLabel(c.db, b)) });
+    if ((await mails24h(c)) < MAIL_ADMIN_SKIP) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "confirmed", await withStudyLabel(c.db, b), await D.getAdminLang(c.db)) });
     const listed = await onList(db, b);
     // Sin el código en la página: solo va en el correo, para que escribirlo o pulsar su botón demuestre que el correo llega.
     return html(P.bookedPage(env, L, b, { justConfirmed: true, mailFailed: !res.ok, onList: listed, listLater: values.future === "1" && !listed, verifyHint: res.ok, instant: true, studyTitle: await studyTitleFor(db, b, L.lang) }));
@@ -395,7 +405,7 @@ async function confirmNow(env, c, b) {
   if (relayOn(env)) {
     // Si el correo falla la reserva sigue confirmada: el fallo queda en el registro de correos.
     mailFailed = !(await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, fresh, { code }) })).ok;
-    if ((await mails24h(c)) < MAIL_ADMIN_SKIP) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "confirmed", await withStudyLabel(c.db, fresh)) });
+    if ((await mails24h(c)) < MAIL_ADMIN_SKIP) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "confirmed", await withStudyLabel(c.db, fresh), await D.getAdminLang(c.db)) });
   }
   return { fresh, mailFailed, code };
 }
@@ -520,7 +530,7 @@ async function cancel(env, c, b, method, L) {
   if (method === "POST") {
     if (await D.setStatus(c.db, b.id, "cancelled", ["pending", "confirmed"])) {
       await D.contactDropPending(c.db, b.id); // la peticion de aviso sin confirmar muere con la reserva; un contacto confirmado se queda
-      if (relayOn(env)) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "cancelled_by_participant", await withStudyLabel(c.db, b)) });
+      if (relayOn(env)) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "cancelled_by_participant", await withStudyLabel(c.db, b), await D.getAdminLang(c.db)) });
       return html(P.cancelledDone(env, L, { onList: await onList(c.db, b) }));
     }
   } else if (method !== "GET") {

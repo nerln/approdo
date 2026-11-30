@@ -1,6 +1,6 @@
 {
   "name": "approdo",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "A booking site for lab user studies, configured from one file (site.config.js) and deployed to Cloudflare Workers with a D1 database.",
@@ -10,6 +10,9 @@
     "test:variants": "node scripts/test-variants.mjs",
     "test:all": "npm test && npm run test:generic && npm run test:variants",
     "preview": "node scripts/preview.mjs",
+    "serve": "node server/server.mjs",
+    "backup": "node server/backup.mjs",
+    "test:server": "node scripts/test.mjs config/example-lab.config.js --suite test-generic --only server_",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "build:schema": "node scripts/build-schema.mjs",

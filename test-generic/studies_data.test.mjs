@@ -317,7 +317,7 @@ test("the built-in privacy text says, in es, en and it, that only counts per wee
   // the panel and the documents use the same words
   for (const set of Object.values(ADMIN_TEXT_SETS)) {
     assert.ok(!/per giorno|por día|per day/.test(set.data.summaryNote + set.data.noPersonal), "the panel says per week");
-    assert.ok(/settimana|semana/.test(set.data.summaryNote) && /settimana|semana/.test(set.data.noPersonal) && /settimana|semana/.test(set.data.csvNote));
+    assert.ok(/settimana|semana|week/.test(set.data.summaryNote) && /settimana|semana|week/.test(set.data.noPersonal) && /settimana|semana|week/.test(set.data.csvNote));
   }
 });
 

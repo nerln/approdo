@@ -1,0 +1,45 @@
+# A systemd unit for Approdo. Copy it to /etc/systemd/system/approdo.service, adjust the four paths marked CHANGE, then:
+#   systemctl daemon-reload && systemctl enable --now approdo
+#   journalctl -u approdo -f        (the log: method, path without query string, status, time; no names, no addresses)
+[Unit]
+Description=Approdo, bookings for lab studies
+After=network.target
+
+[Service]
+# An account without a shell that owns the files. CHANGE if you named it differently.
+User=approdo
+Group=approdo
+# CHANGE: the folder where the repository was copied (it must contain server/, src/, public/ and site.config.js).
+WorkingDirectory=/opt/approdo
+# CHANGE: the path of Node 22.13 or newer (command -v node).
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/server.mjs
+# CHANGE: the secrets and settings; the file belongs to the approdo account and is mode 600.
+EnvironmentFile=/etc/approdo/env
+# The data and the backups. systemd creates /var/lib/approdo owned by the service account.
+StateDirectory=approdo
+# Only this account may enter the data folder or read what the service writes (names and e-mail addresses).
+StateDirectoryMode=0700
+UMask=0077
+Environment=DB_PATH=/var/lib/approdo/approdo.sqlite
+Environment=BACKUP_DIR=/var/lib/approdo/backups
+Environment=TRUST_PROXY=1
+Restart=on-failure
+RestartSec=5
+# SIGTERM is the normal stop: requests in progress finish. systemd waits this long before it kills the process.
+TimeoutStopSec=25
+
+# The service can write only to its own data folder and sees nothing else of the machine.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

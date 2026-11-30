@@ -1,6 +1,6 @@
-// Every visible word of the admin panel, in two complete sets: "es" (Spanish, pinned character
-// for character by the regression suite) and "it" (Italian). src/admin.js reads the set chosen by C.adminLanguage
-// through AT. Nothing here touches the structure of the page: forms, action names ("do" values), URLs and CSS classes
+// Every visible word of the admin panel, in three complete sets: "es" (Spanish, pinned character
+// for character by the regression suite), "en" (English) and "it" (Italian). src/admin.js reads the set of the request's admin language
+// (the setting "admin_lang", else C.adminLanguage) through AT. Nothing here touches the structure of the page: forms, action names ("do" values), URLs and CSS classes
 // stay in src/admin.js.
 //
 // Conventions:
@@ -12,7 +12,7 @@
 // src/mail.js (tplAdmin, tplTest) writes them in the admin language from here.
 import { C } from "./config.js";
 import { pathFor } from "./paths.js";
-import { DAYS_AHEAD, SLOT_MINUTES, SESSION_MINUTES, MIN_NOTICE_HOURS, FLEX_NOTICE_MIN, SHORT_NOTICE_MIN } from "./slots.js";
+import { DAYS_AHEAD, SLOT_MINUTES, SESSION_MINUTES, MIN_NOTICE_HOURS, FLEX_NOTICE_MIN, SHORT_NOTICE_MIN, BULK_DAYS_MAX } from "./slots.js";
 
 // How the study is named in the subjects and titles below (studyName in site.config.js), per language.
 const SN = C.studyName;
@@ -72,6 +72,13 @@ const es = {
     "study-gone": "Ese estudio no existe.",
     "study-changed": "Ese estudio ha cambiado mientras tanto (en otra pestaña o a la vez). No se ha cambiado nada: mira cómo está ahora y repite la acción.",
     "study-archive-active": "El estudio activo no se puede archivar. Activa antes otro estudio.",
+    "study-opened": "Ese estudio ya acepta reservas.", "study-closed": "Ese estudio ya no acepta reservas.",
+    "study-last-active": "Al menos un estudio tiene que aceptar reservas. Activa antes otro estudio.",
+    "study-archive-open": "Un estudio que acepta reservas no se puede archivar. Quítale antes las reservas.",
+    "study-saved-open": "Estudio guardado: ahora acepta reservas.",
+    "days-none": "No has marcado ningún día. No se ha cambiado nada.",
+    "days-too-many": `Has marcado demasiados días: como máximo ${BULK_DAYS_MAX} de una vez. No se ha cambiado nada.`,
+    "admin-lang": "Idioma del panel guardado.",
     "consent-saved": "Formulario de consentimiento guardado.", "consent-perms": "Hay demasiados permisos opcionales: como máximo 6 por idioma, uno por línea. No se ha guardado nada.",
   },
   // Messages that carry data from the URL (name a, address x, error e, counts n, f, w): [text, isError].
@@ -87,6 +94,8 @@ const es = {
     reminders: (p) => [`Recordatorios de mañana: ${p.n} enviados, ${p.f} fallidos.`, p.f > 0],
     week: (p) => [p.n ? `Semana abierta: ${p.n} ${pl(p.n, "día nuevo", "días nuevos")}.` : "No había días cerrados que abrir de lunes a viernes en esa semana.", false],
     weeks: (p) => [p.n ? `Abiertos ${p.n} ${pl(p.n, "día nuevo", "días nuevos")} en ${p.w} ${pl(p.w, "semana", "semanas")}.` : `No había días cerrados que abrir de lunes a viernes en ${p.w} ${pl(p.w, "semana", "semanas")}.`, false],
+    "days-open": (p) => [`${p.n ? `Abiertos ${p.n} ${pl(p.n, "día", "días")}.` : "No se ha abierto ningún día."}${p.w ? ` ${p.w} ${pl(p.w, "ya estaba abierto", "ya estaban abiertos")}.` : ""}`, false],
+    "days-close": (p) => [`${p.n ? `Cerrados ${p.n} ${pl(p.n, "día", "días")}.` : "No se ha cerrado ningún día."}${p.f ? ` ${p.f} ${pl(p.f, "día no se ha cerrado porque tiene", "días no se han cerrado porque tienen")} reservas pendientes o confirmadas${p.e ? ` (${p.e})` : ""}: cancélalas antes.` : ""}${p.w ? ` ${p.w} ${pl(p.w, "ya estaba cerrado", "ya estaban cerrados")}.` : ""}`, p.f > 0],
     "contact-removed": () => ["Contacto quitado de la lista de avisos.", false],
     invite: () => ["Invitación preparada. No se ha enviado nada ni se han guardado las direcciones.", false],
     "study-long": (p) => [`Un texto es demasiado largo: ${p.e}. No se ha guardado nada.`, true],
@@ -176,6 +185,10 @@ const es = {
     save: "Guardar estudio", saveActivate: "Guardar y activar este estudio", makeActive: "Activar este estudio", archive: "Archivar este estudio", restore: "Restaurar este estudio",
     archiveNote: "Un estudio archivado deja de ofrecerse en la página de reservas, pero no se borra: sus reservas y recuentos se conservan.",
     cannotArchive: "El estudio activo no se puede archivar: activa antes otro.",
+    cannotArchiveOpen: "Un estudio que acepta reservas no se puede archivar: quítale antes las reservas.",
+    acceptsTitle: "¿Qué estudios aceptan reservas?", acceptsNote: "Puede haber varios abiertos a la vez: comparten el mismo calendario y cada turno admite una sola sesión, sea del estudio que sea. Con más de uno, el formulario público empieza preguntando qué estudio. Al menos uno tiene que aceptar reservas.",
+    acceptsLabel: "Acepta reservas:", acceptsYes: "Sí", acceptsNo: "No", acceptsLast: "Es el único que acepta reservas: no se puede quitar.",
+    saveOpen: "Guardar y aceptar reservas",
     newStudy: "Nuevo estudio", newNote: "Crea un borrador con los textos generales de serie. No sale en la lista pública hasta que tú lo listes. Lo rellenas y lo activas cuando esté listo.", newName: (n) => `Estudio sin título ${n}`,
     fState: "Cómo aparece en la lista pública de estudios", stateOpts: { hidden: "No aparece", later: "Más adelante", done: "Ya terminado" },
     stateNote: "La tarjeta «Varios estudios» de la página pública solo sale si hay al menos dos estudios públicos: el activo (siempre «turnos abiertos ahora») y otro que listes aquí.",
@@ -243,6 +256,20 @@ const es = {
     flexNote: `Si estás en el laboratorio, activa esto y el público podrá reservar hoy con ${FLEX_NOTICE_MIN} minutos de antelación, con ${SLOT_MINUTES === SESSION_MINUTES ? `turnos de ${SLOT_MINUTES} minutos seguidos` : `turnos de ${SESSION_MINUTES} minutos, uno cada ${SLOT_MINUTES} como mínimo`} hasta la hora que pongas.`,
   },
 
+  // ---- overview (top of the agenda) ----
+  overview: {
+    kpiToday: "Sesiones hoy", kpiTomorrow: "Sesiones mañana",
+    kpiNext: (t) => `la siguiente, a las ${t}`, kpiNoNext: "ninguna más hoy", kpiNone: "sin sesiones",
+    kpiDone: "Participantes hechos", kpiOfTarget: (t) => `de ${t} del objetivo`, kpiNoTarget: "sin objetivo",
+    kpiSlots: "Huecos libres", kpiSlotsSub: "en los próximos 7 días",
+    legendSite: "Hechos con reserva en la web", legendOutside: "Hechos fuera de la web", legendBooked: "Aún con reserva", legendMissing: "Faltan",
+    attentionTitle: "Requiere atención",
+    expiring: (n, min) => (n === 1 ? `1 reserva pendiente caduca en menos de ${min} minutos` : `${n} reservas pendientes caducan en menos de ${min} minutos`),
+    unmarked: (n) => (n === 1 ? "1 sesión pasada sin marcar como asistida o ausente" : `${n} sesiones pasadas sin marcar como asistidas o ausentes`),
+    noSlots: "No hay ningún hueco libre en los próximos 7 días", look: "Ver",
+    more: "Más opciones", flexOn: (from, until) => `disponible hoy de ${from} a ${until}`,
+  },
+
   // ---- calendar ----
   cal: {
     changeMonth: "Cambiar de mes", prevAria: "Mes anterior", prev: "Anterior", todayLink: "Hoy", nextAria: "Mes siguiente", next: "Siguiente",
@@ -254,6 +281,15 @@ const es = {
     ],
     closed: "Cerrado", empty: "Sin franjas", allBreak: "Todo en pausa", full: "Completo", freeOf: (free, total) => `${free}/${total} libres`,
     today: ", hoy", past: ", pasado", selected: ", seleccionado",
+    pick: "Elegir",
+    bulk: {
+      title: "Varios días a la vez",
+      help: `Marca los días (desde hoy y dentro de las próximas ${HORIZON_ES}) y pulsa un botón: se hace todo de una vez, hasta ${BULK_DAYS_MAX} días. Abrir usa el horario por defecto y no toca los días ya abiertos; cerrar no cierra los días con reservas pendientes o confirmadas.`,
+      none: "Ningún día marcado", one: "1 día marcado", many: "{n} días marcados",
+      openBtn: "Abrir los días marcados", closeBtn: "Cerrar los días marcados",
+      patternSummary: "Marcar por día de la semana", patternHelp: "Se marcan esos días de la semana en todas las semanas del mes que se ve (los pasados y los que quedan fuera del plazo no se marcan).",
+      patternBtn: "Marcar", clear: "Quitar las marcas",
+    },
   },
 
   // ---- day panel ----
@@ -324,6 +360,8 @@ const es = {
     privacyReview: "política de privacidad: es un texto de partida y debe revisarla el servicio de protección de datos de tu institución; después escribe privacyReviewed: true en site.config.js",
     publicUrl: (url, source) => "dirección pública: " + url + (source === "request" ? " (tomada de la dirección que usa cada visitante; si tienes un dominio propio y quieres fijarla, escríbela en baseUrl de site.config.js)" : ""),
     unconfigured: (key) => `site.config.js: cambia ${key}, que todavía tiene el valor de ejemplo (mientras tanto el sitio no admite reservas)`,
+    langTitle: "Idioma del panel", langNote: "El idioma de este panel, de las cabeceras de los CSV, de las etiquetas de la hoja de consentimiento y de los correos que recibes. No cambia lo que ven los participantes.",
+    langLabel: "Idioma", langSave: "Guardar idioma",
   },
   bannerHtml: "Los correos están desactivados. Las reservas se confirman al instante y no se envía ningún correo, ni a la persona ni a ti. Para activarlos: Ajustes &gt; Puesta en marcha.",
   logout: "Salir",
@@ -389,6 +427,13 @@ const it = {
     "study-gone": "Quello studio non esiste.",
     "study-changed": "Quello studio è cambiato nel frattempo (in un'altra scheda o contemporaneamente). Non è cambiato nulla: guarda com'è adesso e ripeti l'azione.",
     "study-archive-active": "Lo studio attivo non si può archiviare. Attiva prima un altro studio.",
+    "study-opened": "Quello studio ora accetta prenotazioni.", "study-closed": "Quello studio non accetta più prenotazioni.",
+    "study-last-active": "Almeno uno studio deve accettare prenotazioni. Attiva prima un altro studio.",
+    "study-archive-open": "Uno studio che accetta prenotazioni non si può archiviare. Togli prima le prenotazioni.",
+    "study-saved-open": "Studio salvato: ora accetta prenotazioni.",
+    "days-none": "Non hai selezionato nessun giorno. Non è stato cambiato nulla.",
+    "days-too-many": `Hai selezionato troppi giorni: al massimo ${BULK_DAYS_MAX} per volta. Non è stato cambiato nulla.`,
+    "admin-lang": "Lingua del pannello salvata.",
     "consent-saved": "Modulo di consenso salvato.", "consent-perms": "Ci sono troppi permessi facoltativi: al massimo 6 per lingua, uno per riga. Non è stato salvato nulla.",
   },
   dyn: {
@@ -403,6 +448,8 @@ const it = {
     reminders: (p) => [`Promemoria di domani: ${p.n} inviati, ${p.f} falliti.`, p.f > 0],
     week: (p) => [p.n ? `Settimana aperta: ${p.n} ${pl(p.n, "giorno nuovo", "giorni nuovi")}.` : "Non c'erano giorni chiusi da aprire dal lunedì al venerdì in quella settimana.", false],
     weeks: (p) => [p.n ? `Aperti ${p.n} ${pl(p.n, "giorno nuovo", "giorni nuovi")} in ${p.w} ${pl(p.w, "settimana", "settimane")}.` : `Non c'erano giorni chiusi da aprire dal lunedì al venerdì in ${p.w} ${pl(p.w, "settimana", "settimane")}.`, false],
+    "days-open": (p) => [`${p.n ? `Aperti ${p.n} ${pl(p.n, "giorno", "giorni")}.` : "Non è stato aperto nessun giorno."}${p.w ? ` ${p.w} ${pl(p.w, "era già aperto", "erano già aperti")}.` : ""}`, false],
+    "days-close": (p) => [`${p.n ? `Chiusi ${p.n} ${pl(p.n, "giorno", "giorni")}.` : "Non è stato chiuso nessun giorno."}${p.f ? ` ${p.f} ${pl(p.f, "giorno non è stato chiuso perché ha", "giorni non sono stati chiusi perché hanno")} prenotazioni in attesa o confermate${p.e ? ` (${p.e})` : ""}: annullale prima.` : ""}${p.w ? ` ${p.w} ${pl(p.w, "era già chiuso", "erano già chiusi")}.` : ""}`, p.f > 0],
     "contact-removed": () => ["Contatto tolto dall'elenco degli avvisi.", false],
     invite: () => ["Invito preparato. Non è stato inviato nulla e gli indirizzi non sono stati salvati.", false],
     "study-long": (p) => [`Un testo è troppo lungo: ${p.e}. Non è stato salvato nulla.`, true],
@@ -485,6 +532,10 @@ const it = {
     save: "Salva studio", saveActivate: "Salva e attiva questo studio", makeActive: "Attiva questo studio", archive: "Archivia questo studio", restore: "Ripristina questo studio",
     archiveNote: "Uno studio archiviato non viene più offerto nella pagina delle prenotazioni, ma non viene cancellato: le sue prenotazioni e i suoi conteggi restano.",
     cannotArchive: "Lo studio attivo non si può archiviare: attiva prima un altro.",
+    cannotArchiveOpen: "Uno studio che accetta prenotazioni non si può archiviare: togli prima le prenotazioni.",
+    acceptsTitle: "Quali studi accettano prenotazioni?", acceptsNote: "Possono essercene più d'uno aperti insieme: condividono lo stesso calendario e ogni turno ammette una sola sessione, di qualunque studio. Con più di uno, il modulo pubblico comincia chiedendo quale studio. Almeno uno deve accettare prenotazioni.",
+    acceptsLabel: "Accetta prenotazioni:", acceptsYes: "Sì", acceptsNo: "No", acceptsLast: "È l'unico che accetta prenotazioni: non si può togliere.",
+    saveOpen: "Salva e accetta prenotazioni",
     newStudy: "Nuovo studio", newNote: "Crea una bozza con i testi generali predefiniti. Non compare nell'elenco pubblico finché non la inserisci tu. La compili e la attivi quando è pronta.", newName: (n) => `Studio senza titolo ${n}`,
     fState: "Come compare nell'elenco pubblico degli studi", stateOpts: { hidden: "Non compare", later: "Più avanti", done: "Già concluso" },
     stateNote: "La scheda «Più studi» della pagina pubblica compare solo se gli studi pubblici sono almeno due: quello attivo (sempre «turni aperti adesso») e un altro che inserisci qui.",
@@ -549,6 +600,20 @@ const it = {
     flexNote: `Se sei in laboratorio, attiva questa opzione: il pubblico potrà prenotare oggi con ${FLEX_NOTICE_MIN} minuti di preavviso, con ${TURN_IT} fino all'ora che indichi.`,
   },
 
+  // ---- overview (top of the agenda) ----
+  overview: {
+    kpiToday: "Sessioni oggi", kpiTomorrow: "Sessioni domani",
+    kpiNext: (t) => `la prossima alle ${t}`, kpiNoNext: "nessun'altra oggi", kpiNone: "nessuna sessione",
+    kpiDone: "Partecipanti fatti", kpiOfTarget: (t) => `su ${t} dell'obiettivo`, kpiNoTarget: "nessun obiettivo",
+    kpiSlots: "Turni liberi", kpiSlotsSub: "nei prossimi 7 giorni",
+    legendSite: "Fatti con prenotazione sul sito", legendOutside: "Fatti al di fuori del sito", legendBooked: "Ancora prenotati", legendMissing: "Mancano",
+    attentionTitle: "Richiede attenzione",
+    expiring: (n, min) => (n === 1 ? `1 prenotazione in attesa scade entro ${min} minuti` : `${n} prenotazioni in attesa scadono entro ${min} minuti`),
+    unmarked: (n) => (n === 1 ? "1 sessione passata non segnata come presente o assente" : `${n} sessioni passate non segnate come presenti o assenti`),
+    noSlots: "Nessun turno libero nei prossimi 7 giorni", look: "Vedi",
+    more: "Altre opzioni", flexOn: (from, until) => `disponibile oggi dalle ${from} alle ${until}`,
+  },
+
   cal: {
     changeMonth: "Cambia mese", prevAria: "Mese precedente", prev: "Precedente", todayLink: "Oggi", nextAria: "Mese successivo", next: "Successivo",
     legendLabel: "Legenda",
@@ -559,6 +624,15 @@ const it = {
     ],
     closed: "Chiuso", empty: "Senza turni", allBreak: "Tutto in pausa", full: "Completo", freeOf: (free, total) => `${free}/${total} liberi`,
     today: ", oggi", past: ", passato", selected: ", selezionato",
+    pick: "Scegli",
+    bulk: {
+      title: "Più giorni insieme",
+      help: `Seleziona i giorni (da oggi e entro le prossime ${HORIZON_IT}) e premi un pulsante: si fa tutto in una volta, fino a ${BULK_DAYS_MAX} giorni. Aprire usa l'orario predefinito e non tocca i giorni già aperti; chiudere non chiude i giorni con prenotazioni in attesa o confermate.`,
+      none: "Nessun giorno selezionato", one: "1 giorno selezionato", many: "{n} giorni selezionati",
+      openBtn: "Apri i giorni selezionati", closeBtn: "Chiudi i giorni selezionati",
+      patternSummary: "Seleziona per giorno della settimana", patternHelp: "Si selezionano quei giorni della settimana in tutte le settimane del mese che vedi (i giorni passati e quelli oltre il limite non si selezionano).",
+      patternBtn: "Seleziona", clear: "Togli le selezioni",
+    },
   },
 
   day: {
@@ -627,6 +701,8 @@ const it = {
     privacyReview: "informativa sulla privacy: è un testo di partenza e va rivista dall'ufficio per la protezione dei dati della tua istituzione; poi scrivi privacyReviewed: true in site.config.js",
     publicUrl: (url, source) => "indirizzo pubblico: " + url + (source === "request" ? " (preso dall'indirizzo che usa ogni visitatore; se hai un dominio tuo e vuoi fissarlo, scrivilo in baseUrl di site.config.js)" : ""),
     unconfigured: (key) => `site.config.js: cambia ${key}, che ha ancora il valore di esempio (finché non lo fai il sito non accetta prenotazioni)`,
+    langTitle: "Lingua del pannello", langNote: "La lingua di questo pannello, delle intestazioni dei CSV, delle etichette del foglio di consenso e delle e-mail che ricevi. Non cambia ciò che vedono i partecipanti.",
+    langLabel: "Lingua", langSave: "Salva lingua",
   },
   bannerHtml: "Le e-mail sono disattivate. Le prenotazioni vengono confermate subito e non viene inviata nessuna e-mail, né alla persona né a te. Per attivarle: Impostazioni &gt; Messa in funzione.",
   logout: "Esci",
@@ -640,7 +716,350 @@ const it = {
   },
 };
 
-const SETS = { es, it };
-// The set of the admin language (config.js guarantees it is "es" or "it").
+// ============================================================================================================
+// English
+// ============================================================================================================
+const HORIZON_EN = DAYS_AHEAD % 7 === 0 ? `${DAYS_AHEAD / 7} ${pl(DAYS_AHEAD / 7, "week", "weeks")}` : `${DAYS_AHEAD} days`;
+const TURN_EN = SLOT_MINUTES === SESSION_MINUTES ? `back-to-back ${SLOT_MINUTES}-minute slots` : `${SESSION_MINUTES}-minute sessions that start at least ${SLOT_MINUTES} minutes apart`;
+const TURN_SHORT_EN = SLOT_MINUTES === SESSION_MINUTES ? `${SLOT_MINUTES}-min slots` : `${SESSION_MINUTES}-min sessions, starts at least ${SLOT_MINUTES} min apart`;
+const en = {
+  lang: "en",
+  title: "Admin",
+  horizon: HORIZON_EN,
+  turn: TURN_EN,
+  turnShort: TURN_SHORT_EN,
+  langName: { es: "Spanish", en: "English", it: "Italian" },
+  weekdays: [["Mon", "Monday"], ["Tue", "Tuesday"], ["Wed", "Wednesday"], ["Thu", "Thursday"], ["Fri", "Friday"], ["Sat", "Saturday"], ["Sun", "Sunday"]],
+  status: { pending: "pending", confirmed: "confirmed", cancelled: "cancelled", attended: "attended", noshow: "no-show" },
+  statusLabel: { pending: "Pending", confirmed: "Confirmed", cancelled: "Cancelled", attended: "Attended", noshow: "No-show" },
+  yes: "yes", no: "no",
+  resBook: (n) => pl(n, "booking", "bookings"),
+
+  flash: {
+    study: "Active study changed.", open: "Day opened with the default times.", closed: "Day closed.", "has-bookings": "That day has pending or confirmed bookings. Cancel them before closing it.",
+    times: "Default times saved.",
+    "bad-times": `Invalid times. Use HH:MM separated by commas (at most 12), with at least ${SLOT_MINUTES} minutes between one start and the next, and no slot may end after midnight.`,
+    marked: "Status updated.", slot: "Slot updated.", "slot-booked": "That slot has an active booking.",
+    "reminders-none": "There are no confirmed slots tomorrow without a reminder.",
+    "already-open": "That day was already open.", "no-relay": "The mail relay is needed to send e-mails.", "bad-date": `Invalid date, or beyond the next ${HORIZON_EN}.`, denied: "Action not allowed.",
+    "not-started": "That slot has not started yet.",
+    gone: "That booking no longer exists: the person cancelled it or it expired unconfirmed.",
+    state: "That booking was already cancelled or marked. Nothing was changed.",
+    "past-day": "You cannot cancel a slot on a day that has already passed.",
+    "flex-on": "“Available today” switched on.", "flex-off": "“Available today” switched off.",
+    "confirm-instant": "From now on bookings are confirmed immediately.",
+    "confirm-email": "From now on bookings are confirmed by e-mail, with a link or a code, within 2 hours.",
+    "notice-off": `Exception switched on: that day can be booked up to ${SHORT_NOTICE_MIN} minutes before each slot.`,
+    "notice-on": `Exception removed: that day again needs ${MIN_NOTICE_HOURS} hours' notice.`,
+    "slot-near": `That slot starts less than ${SLOT_MINUTES} minutes from another slot on the same day, so the two would overlap.`,
+    "contact-gone": "That contact was no longer on the list.",
+    "bad-flex": "Invalid times. Use HH:MM, and make “from” earlier than “until”.",
+    "break-on": "Break saved.", "break-off": "Break removed.",
+    "bad-break": "Invalid break times: two times are needed, the first earlier than the second. Nothing was saved.",
+    "study-saved": "Study saved.", "study-new": "New study created. Fill in its texts and save them before activating it.",
+    "study-archived": "Study archived.", "study-restored": "Study restored.",
+    "study-saved-active": "Study saved and activated: it is the one the public sees now.",
+    "study-name": "The internal name is required and can have up to 60 characters. Nothing was saved.",
+    "study-name-dup": "Another study already has that name. Nothing was changed.",
+    "study-target": "The target must be a whole number from 1 to 9999, or left empty. Nothing was saved.",
+    "study-outside": "Number updated.",
+    "study-outside-bad": "The number of participants outside the site must be a whole number from 0 to 9999. Nothing was saved.",
+    "study-reqs": "There are too many requirements: at most 20 per language, one per line. Nothing was saved.",
+    "study-gone": "That study does not exist.",
+    "study-changed": "That study changed in the meantime (in another tab, or at the same time). Nothing was changed: look at how it is now and repeat the action.",
+    "study-archive-active": "The active study cannot be archived. Activate another study first.",
+    "study-opened": "That study now accepts bookings.", "study-closed": "That study no longer accepts bookings.",
+    "study-last-active": "At least one study must accept bookings. Activate another study first.",
+    "study-archive-open": "A study that accepts bookings cannot be archived. Stop its bookings first.",
+    "study-saved-open": "Study saved: it now accepts bookings.",
+    "days-none": "You have not selected any day. Nothing was changed.",
+    "days-too-many": `You have selected too many days: at most ${BULK_DAYS_MAX} at a time. Nothing was changed.`,
+    "consent-saved": "Consent form saved.", "consent-perms": "There are too many optional permissions: at most 6 per language, one per line. Nothing was saved.",
+    "admin-lang": "Admin language saved.",
+  },
+  dyn: {
+    "cancel-ok": (p) => [`Booking of ${p.a} cancelled. The person was notified by e-mail.`, false],
+    "cancel-fail": (p) => [`Booking of ${p.a} cancelled, but the e-mail was NOT sent (${p.e}). Write to ${p.x} yourself.`, true],
+    "cancel-off": (p) => [`Booking of ${p.a} cancelled. E-mails are switched off: notify ${p.x} yourself.`, true],
+    rebook: (p) => [`Proposal sent to ${p.a}.`, false],
+    resend: (p) => [`Confirmation e-mail sent again to ${p.a}.`, false],
+    "mail-fail": (p) => [`The e-mail to ${p.a} was NOT sent (${p.e}). Write to ${p.x} yourself.`, true],
+    testmail: (p) => [`Test e-mail sent to ${p.x}.`, false],
+    "testmail-fail": (p) => [`The test e-mail was NOT sent: ${p.e}`, true],
+    reminders: (p) => [`Reminders for tomorrow: ${p.n} sent, ${p.f} failed.`, p.f > 0],
+    week: (p) => [p.n ? `Week opened: ${p.n} new ${pl(p.n, "day", "days")}.` : "There were no closed days to open from Monday to Friday in that week.", false],
+    weeks: (p) => [p.n ? `Opened ${p.n} new ${pl(p.n, "day", "days")} in ${p.w} ${pl(p.w, "week", "weeks")}.` : `There were no closed days to open from Monday to Friday in ${p.w} ${pl(p.w, "week", "weeks")}.`, false],
+    "days-open": (p) => [`${p.n ? `Opened ${p.n} ${pl(p.n, "day", "days")}.` : "No day was opened."}${p.w ? ` ${p.w} ${pl(p.w, "was", "were")} already open.` : ""}`, false],
+    "days-close": (p) => [`${p.n ? `Closed ${p.n} ${pl(p.n, "day", "days")}.` : "No day was closed."}${p.f ? ` ${p.f} ${pl(p.f, "day was", "days were")} not closed because ${pl(p.f, "it has", "they have")} pending or confirmed bookings${p.e ? ` (${p.e})` : ""}: cancel them first.` : ""}${p.w ? ` ${p.w} ${pl(p.w, "was", "were")} already closed.` : ""}`, p.f > 0],
+    "contact-removed": () => ["Contact removed from the notification list.", false],
+    invite: () => ["Invitation prepared. Nothing was sent and the addresses were not saved.", false],
+    "study-long": (p) => [`A text is too long: ${p.e}. Nothing was saved.`, true],
+    "consent-long": (p) => [`A consent text is too long: ${p.e}. Nothing was saved.`, true],
+  },
+  expired: "Your session has expired and the action was NOT carried out. Sign in again and repeat it.",
+
+  login: {
+    password: "Password", enter: "Sign in", tooMany: "Too many attempts. Wait about 15 minutes.",
+    formExpired: "The form had expired. Type the password again.", wrong: "Wrong password.",
+    disabledTitle: "Admin switched off", disabledText: "The password (ADMIN_PASSWORD) is not set. Add it in the Worker settings on Cloudflare (Settings > Variables and Secrets) or with `npx wrangler secret put ADMIN_PASSWORD`.",
+    tooShortText: (n) => `The password (ADMIN_PASSWORD) is too short: it must have at least ${n} characters. Change it in the Worker settings on Cloudflare (Settings > Variables and Secrets) or with \`npx wrangler secret put ADMIN_PASSWORD\`; a long phrase works too.`,
+  },
+  badRequestTitle: "Invalid request", badRequestText: "Reload the panel and try again.",
+  notFound: "Not found",
+
+  csv: {
+    bookingsHead: "alias,email,study,date,time,status,language,reminded,email_confirmed",
+    bookingsFile: "bookings-with-personal-data", contactsHead: "email,language,consent,expires", contactsFile: "contacts-with-personal-data",
+    summaryHead: "study,study_id,week_from_monday,booked,attended,no_show,cancelled,unmarked,target", summaryFile: "summary",
+  },
+
+  andMore: (n) => `and ${n} more`,
+  invite: {
+    resultTitle: "Invitation prepared", valid: "Valid, in the invitation: ", repeated: "Repeated (dropped): ", invalid: "Not valid: ",
+    withBooking: "Already have an active booking (dropped): ",
+    note: "Nothing was sent and the addresses were not saved. The e-mail is sent from your own mail program.",
+    subject: "Subject", body: "Text", openIn: (from, to) => `Open in your mail program: addresses ${from} to ${to}`, noValid: "There are no valid addresses to invite.",
+    summary: "Invite",
+    intro: "Paste the addresses of a list. The site does not save them and sends nothing: it prepares the text and the links to open in your mail program, with the addresses in blind copy.",
+    addresses: "Addresses (one per line or separated by commas)", language: "Language", prepare: "Prepare invitation",
+  },
+  contacts: {
+    summary: "Contacts for future studies",
+    noTable: "The contacts table does not exist in the database yet (migration 0004 is missing). Meanwhile the site works normally and the notification box saves nothing.",
+    metaHtml: (langName, date) => `(${langName}, expires on ${date})`,
+    remove: "Remove", invitationTo: (langName) => `Invitation to the contacts (${langName})`,
+    intro: `People who ticked the optional notification box when they booked, and whose booking was confirmed. The site keeps only their e-mail and their language, for ${C.contactMonths} months at most. They can remove themselves on the ${pathFor("en", "/baja")} page of the site.`,
+    confirmed: "Confirmed contacts: ", inLang: (langName) => `In ${langName}: `, prepare: "Prepare invitation for the contacts", exportCsv: "Export contacts (CSV)",
+    note2: `The site does not send the invitation: it prepares the text and the links to open in your mail program, with the addresses in blind copy and, at the end, how to unsubscribe. The CSV files you download and the e-mails sent from your account are your own copies: delete them when you clean up the list and, at the latest, after ${C.contactMonths} months.`,
+    seeList: (n) => `See the list (${n})`, shown: (n) => `The first ${n} are shown. The rest is in the CSV.`, empty: "The list is empty.",
+  },
+
+  write: "Write", writeAll: "Write to all (Bcc)",
+  subjectOne: es.subjectOne, subjectAll: es.subjectAll, subjectName: es.subjectName,
+  mailKinds: {
+    confirm_request: ["confirmation request", "sent"], confirmed: ["confirmation", "sent"], reminder: ["reminder", "sent"],
+    cancelled: ["cancellation", "sent"], noshow: ["proposal of another slot", "sent"], admin: ["notice to you", "sent"],
+  },
+  mailLog: (parts) => `E-mails: ${parts}`,
+  mailLogItem: (label, sent, stamp, ok, err) => (ok ? `${label} ${sent} ${stamp}` : `${label} NOT ${sent} ${stamp} (${err || "error"})`),
+
+  nav: { label: "Panel sections", agenda: "Agenda", studies: "Studies", contacts: "Contacts", data: "Data", settings: "Settings", all: "Everything on one page" },
+  sectionTitle: { studies: "Studies", contacts: "Contacts and invitations", data: "Data and downloads" },
+  progress: {
+    title: "Progress", of: (done, target) => `${done} of ${target} participants`,
+    booked: (n) => `Still booked for the coming days: ${n}`,
+    remaining: (n) => (n === 1 ? "1 participant short of the target" : `${n} participants short of the target`), reached: "Target reached",
+    note: "Counts the people who attended, including bookings the site has already deleted, and the participants who took part outside the site.",
+    barLabel: (name) => `Progress of ${name}`,
+    parts: (site, outside) => `${site} booked on the site, ${outside} outside the site`,
+    outsideLabel: "Participants who took part outside the site", outsideSave: "Save number",
+    outsidePlusLabel: (name) => `+1 participant outside the site: ${name}`,
+    outsideSaveLabel: (name) => `Save number: ${name}`,
+  },
+  studies: {
+    intro: "Manage the studies here: their texts, the declarations the booking form asks for, and the participant target.",
+    firstNote: "For now the site uses the studies defined in site.config.js. The first time you save a study they are all copied here (only what you change is stored: the texts you do not touch stay as they always were) and from then on they are managed only from this panel.",
+    plainNote: "Everything you write here is plain text: tags and links are not interpreted.",
+    listTitle: "List of studies", activeMark: "Active", archivedMark: "Archived", noTarget: "no target",
+    targetOf: (n) => `Target: ${n} participants`,
+    doneNoTarget: (done, booked) => `Participants who have already attended: ${done}. Booked for the coming days: ${booked}.`,
+    editTitle: "Edit the study",
+    fName: "Internal name (only you see it)", fTarget: "Participant target (empty = no target)",
+    fOutside: "Participants who took part outside the site (empty = 0)", outsideHint: "People who did the session without booking on the site. They are added to the progress. From 0 to 9999.",
+    declTitle: "Declarations of the booking form", fEpilepsy: "Ask participants to declare that they do not have epilepsy", fVestibular: "Ask participants to declare that they do not have vestibular disorders",
+    langTitle: (lang) => `Texts in ${lang}`, langNote: "Each field shows the text the public sees. If you leave it as it is, no copy of it is saved; if you empty it, the default text of that language is shown.",
+    fTitle: "Public title", fLead: "Short description and aim", fDoes: "What you will do", fReqs: "Requirements (one per line)",
+    max: (n) => `at most ${n} characters`, maxReqs: (n, len) => `at most ${n} lines of ${len} characters`, targetRange: "from 1 to 9999",
+    save: "Save study", saveActivate: "Save and activate this study", makeActive: "Activate this study", archive: "Archive this study", restore: "Restore this study",
+    archiveNote: "An archived study is no longer offered on the booking page, but it is not deleted: its bookings and counts stay.",
+    cannotArchive: "The active study cannot be archived: activate another one first.",
+    cannotArchiveOpen: "A study that accepts bookings cannot be archived: stop its bookings first.",
+    acceptsTitle: "Which studies accept bookings?", acceptsNote: "More than one can be open at the same time: they share the same calendar and each slot takes one session, from any study. With more than one open, the public form starts by asking which study. At least one must accept bookings.",
+    acceptsLabel: "Accepts bookings:", acceptsYes: "Yes", acceptsNo: "No", acceptsLast: "It is the only one that accepts bookings: it cannot be switched off.",
+    saveOpen: "Save and accept bookings",
+    newStudy: "New study", newNote: "Creates a draft with the general default texts. It does not appear in the public list until you put it there. Fill it in and activate it when it is ready.", newName: (n) => `Untitled study ${n}`,
+    fState: "How it appears in the public list of studies", stateOpts: { hidden: "Not listed", later: "Coming later", done: "Finished" },
+    stateNote: "The “More studies” tab of the public page appears only if there are at least two public studies: the active one (always “slots open now”) and another one that you list here.",
+    stateActive: "This is the active study: the public page always shows it as “slots open now”, whatever you choose.",
+    preview: "Preview of the booking page", previewNote: "This is how the study part looks on the booking page, with the last saved version.", previewOrder: "On the public page, “What you will do” and the requirements come after the booking form, in the tabs beside it; here they are shown together.", previewIn: "Preview language",
+    fieldLabel: { name: "name", target: "target", outside: "participants outside the site", title: "public title", lead: "short description", does: "what you will do", reqs: "requirements" },
+  },
+  refuse: {
+    kept: "Nothing was saved: what you wrote is still in the form.",
+    name: "Required, from 1 to 60 characters.", nameDup: "Another study already has that name.", target: "A whole number from 1 to 9999, or empty.", outside: "A whole number from 0 to 9999, or empty.",
+    tooLong: (max) => `Too long: at most ${max} characters.`, tooMany: (n, len) => `Too many lines or lines too long: at most ${n} lines of ${len} characters.`,
+    changed: "This study changed while you were editing it (in another tab, or at the same time). Nothing was saved: what you wrote is still in the form. Look at how the study is now and save again if you want.",
+    consentChanged: "The consent form of this study changed while you were editing it. Nothing was saved: what you wrote is still in the form. Save again if you want.",
+    where: (label, lang) => `${label} (${lang})`,
+  },
+  consent: {
+    open: "Informed consent form", openNote: "The consent sheet the person signs on paper before the session.",
+    title: "Informed consent", back: "Back to the study", backToEditor: "Back to the consent editor",
+    intro: "Here you write, for each language, the content of this study's consent sheet, and print it. Everything you write is plain text: tags and links are not interpreted. Anything you leave empty is printed with the default text of that language; anything in square brackets, such as [describe the tasks…], can only be known by your lab: replace it before you use the sheet.",
+    ethics: "Warning: this sheet is a starting point. Before you use it with participants it must be reviewed by your institution's ethics committee or data protection office.",
+    factsTitle: "What the public page of this study says", factsNote: "Read only. Make the sheet say the same.",
+    factMinutes: (n) => `Session length (from site.config.js): ${n} minutes.`,
+    factDecl: (epi, vest) => `Declarations asked for by the booking form: epilepsy, ${epi ? "yes" : "no"}; vestibular disorders, ${vest ? "yes" : "no"}.`,
+    factReqs: "Requirements shown on the public page", factNoReqs: "none",
+    warnEpilepsy: "Warning: the booking form asks participants to declare that they do not have epilepsy, but the “Who cannot take part” part of this sheet does not mention epilepsy. Make them match.",
+    langTitle: (lang) => `Sheet in ${lang}`, langNote: "Anything you leave empty is printed with the default text of that language.",
+    fields: { heading: "Sheet title", welcome: "Welcome sentence", description: "What the study is about and its aim", procedure: "What the person will do", duration: "Duration", risks: "Risks and discomfort", exclusion: "Who cannot take part", rights: "Rights of the person taking part", dataCollected: "Data collected", storage: "How the data is stored (for example, with a participant code)", whoUses: "Who uses the data", publication: "Publication of the results", retention: "How long the data is kept", controller: "Data controller and those responsible, with a contact", supervisors: "People responsible for the study", withdraw: "How to see, correct or delete the data, or withdraw consent" },
+    fPerms: "Optional permissions the person can tick (one per line)", permsHint: (n, len) => `at most ${n} lines of ${len} characters`,
+    fResearcher: "Lines for the researcher's name, date and signature", fAdult: "Include a declaration of being an adult in the acceptance sentence", fResearcherFirst: "Put the researcher's lines first (some approved sheets are made like this; usually they come after those of the person taking part)",
+    gapsLeft: (n) => (n === 0 ? "No sentence in square brackets is left." : n === 1 ? "1 sentence in square brackets is left to replace." : `${n} sentences in square brackets are left to replace.`),
+    promisesTitle: "What the public page promises about consent", promisesNote: "Sentences of the public texts (rights, terms, privacy) that talk about consent. The sheet must respect them.", promisesNone: "none",
+    switchesTitle: "Sheet options",
+    max: (n) => `at most ${n} characters`, save: "Save the consent form",
+    openSheet: (lang) => `Open the sheet to print (${lang})`, sheetsTitle: "Sheet to print",
+    sheetsNote: "Save what you wrote first: the sheet shows the last saved version.",
+    printHintTitle: "To print:", printHint: "use the Print command of the browser (from the menu, or with Ctrl+P / Cmd+P) and choose A4. This strip is not printed.",
+    sheetNote: "The sheet is blank and holds no personal data. Signed sheets, however, are personal data: keep them as your institution requires.",
+  },
+  data: {
+    intro: "Three different downloads. Each one says in words whether it holds personal data.",
+    noPersonal: "No names or e-mails: counts per week.", personal: "Contains personal data.",
+    summaryTitle: "Summary without names or e-mails",
+    summaryNote: "Counts per study and per week (the week starts on Monday): booked (pending or confirmed, not yet held), attended, no-show, cancelled and unmarked (confirmed slots that have already started and that nobody marked). It adds the current bookings and the counts the site keeps when it deletes old bookings. There are no names or e-mails, but someone who knows who came in a given week could still link a count to a person: handle it with care.",
+    csvNote: "The CSV holds the same as the table: no names or e-mails, counts per week (the week column is its Monday) and, next to the name, the study identifier.",
+    summaryCsv: "Download the summary (CSV)", empty: "There are no bookings yet.",
+    cols: { study: "Study", week: "Week from Monday", booked: "Booked", attended: "Attended", absent: "No-show", cancelled: "Cancelled", unmarked: "Unmarked", target: "Target" },
+    totalLabel: "Total", more: (n) => `The first ${n} rows are shown. The rest is in the CSV.`,
+    bookingsTitle: "Bookings with names and e-mails",
+    bookingsNote: (days) => `This is personal data: the name or alias and the e-mail of each person. It is for your use as a researcher only. The site deletes it ${days} days after each slot; delete it from your computer too when the study ends.`,
+    bookingsCsv: "Download the bookings (CSV)",
+    contactsTitle: "Contacts who accepted notifications",
+    contactsNote: (months) => `This is personal data: the e-mail of people who agreed to be told about future studies. It is for your use only. Delete it from your computer when you clean up the list and, at the latest, after ${months} months.`,
+    contactsCsv: "Download the contacts (CSV)",
+  },
+
+  now: {
+    title: "Today and tomorrow", today: "Today", tomorrow: "Tomorrow", noBookings: "no bookings", openDay: "Open the day in the panel",
+    flexInfoHtml: (from, until) => `Available today from ${from} to ${until}. The public can book with ${FLEX_NOTICE_MIN} minutes' notice.`,
+    nextStarts: (list, more) => `Next start times offered now: ${list}${more ? (more === 1 ? " and one more" : ` and ${more} more`) : ""}.`, noneFits: "There is no room for any slot right now.",
+    breakLine: (from, until) => `Break from ${from} to ${until}: no slots are offered in that interval.`, breakLink: "Change the break", breakNone: "No break: slots are offered at any time of day.", breakAdd: "Add a break (for example lunch)",
+    flexFrom: "Available today, from", flexUntil: "until", change: "Change times", activate: "Switch on", deactivate: "Switch off",
+    flexNote: `If you are in the lab, switch this on: the public will be able to book today with ${FLEX_NOTICE_MIN} minutes' notice, in ${TURN_EN}, until the time you set.`,
+  },
+
+  // ---- overview (top of the agenda) ----
+  overview: {
+    kpiToday: "Sessions today", kpiTomorrow: "Sessions tomorrow",
+    kpiNext: (t) => `next at ${t}`, kpiNoNext: "no more today", kpiNone: "no sessions",
+    kpiDone: "Participants completed", kpiOfTarget: (t) => `of a target of ${t}`, kpiNoTarget: "no target",
+    kpiSlots: "Free slots", kpiSlotsSub: "in the next 7 days",
+    legendSite: "Completed with a booking on the site", legendOutside: "Completed outside the site", legendBooked: "Still booked", legendMissing: "Missing",
+    attentionTitle: "Needs attention",
+    expiring: (n, min) => (n === 1 ? `1 pending booking expires within ${min} minutes` : `${n} pending bookings expire within ${min} minutes`),
+    unmarked: (n) => (n === 1 ? "1 past session not marked as attended or no-show" : `${n} past sessions not marked as attended or no-show`),
+    noSlots: "No free slots in the next 7 days", look: "View",
+    more: "More options", flexOn: (from, until) => `available today from ${from} to ${until}`,
+  },
+
+  cal: {
+    changeMonth: "Change month", prevAria: "Previous month", prev: "Previous", todayLink: "Today", nextAria: "Next month", next: "Next",
+    legendLabel: "Key",
+    legend: [
+      ["c-closed", "Closed", " closed day"], ["c-open", "5/9 free", " open, with free slots"], ["c-full", "Full", " open, no free slots"],
+      ["bk", "<b>2</b>", " number of bookings that day"], ["c-today", "Today", " ring"], ["c-sel", "Shown", " thick border"],
+      ["c-past", "Past", " dimmed, can be opened to see the bookings"],
+    ],
+    closed: "Closed", empty: "No slots", allBreak: "All on break", full: "Full", freeOf: (free, total) => `${free}/${total} free`,
+    today: ", today", past: ", past", selected: ", shown below",
+    pick: "Select",
+    bulk: {
+      title: "Several days at once",
+      help: `Select the days (from today and within the next ${HORIZON_EN}) and press a button: everything is done at once, up to ${BULK_DAYS_MAX} days. Opening uses the default times and does not touch days that are already open; closing does not close days with pending or confirmed bookings.`,
+      none: "No day selected", one: "1 day selected", many: "{n} days selected",
+      openBtn: "Open the selected days", closeBtn: "Close the selected days",
+      patternSummary: "Select by day of the week", patternHelp: "This selects those days of the week in every week of the month you see (past days and days beyond the limit are not selected).",
+      patternBtn: "Select", clear: "Clear the selection",
+    },
+  },
+
+  day: {
+    pillClosed: "Closed", pillFull: "Full", pillEmpty: "Open, no slots", pillBreak: "Open, all on break", pillOpen: (free, total) => `Open, ${free}/${total} free`,
+    past: "Past day: you can only look at the bookings and mark attendance.",
+    beyond: `Only days within the next ${HORIZON_EN} can be opened.`,
+    open: "Open this day", willCreate: (n, list) => (n === 1 ? `1 slot will be created: ${list}.` : `${n} slots will be created: ${list}.`),
+    cannotClose: (n) => `This day cannot be closed: it has ${n} ${n === 1 ? "pending or confirmed booking" : "pending or confirmed bookings"}. Cancel them first.`,
+    close: "Close this day",
+    lateText: (short) => (short ? `less than ${SHORT_NOTICE_MIN} min` : `less than ${MIN_NOTICE_HOURS} h`),
+    flexClash: " “Available today” is on today: while it is, the public sees its times and not these slots.",
+    noticeOn: (clash) => `Exception switched on: this day can be booked up to ${SHORT_NOTICE_MIN} minutes before each free slot.${clash}`,
+    noticeBack: `Ask for ${MIN_NOTICE_HOURS} hours' notice again`,
+    noticeOffBtn: `Allow booking this day without the ${MIN_NOTICE_HOURS} hours' notice`,
+    noticeOffNote: `Exception for this day only: free slots can be booked up to ${SHORT_NOTICE_MIN} minutes before they start. Close first the slots you will not be there for.`,
+    verified: (stamp) => `E-mail confirmed on ${stamp}`,
+    unverified: "E-mail not confirmed: the person has not pressed the button or typed the code from the e-mail",
+    noteFor: (name) => `Message for ${name} (optional)`,
+    attended: "Attended", noshow: "No-show", notStarted: "Has not started yet",
+    rebookSummary: "Propose another slot", rebookTextHtml: (name) => `<strong>${name}</strong> will be sent a proposal to choose another slot.`, rebookSend: "Send proposal",
+    resend: "Send the confirmation e-mail again",
+    cancelSummary: "Cancel", cancelAskHtml: (name, relay) => `Cancel the booking of <strong>${name}</strong>?${relay ? " The person will be notified by e-mail." : " E-mails are switched off: the person will not be notified."}`,
+    cancelYes: "Yes, cancel the booking",
+    expires: (clock) => `Expires at ${clock}`, study: (isTwo) => (isTwo ? "Study 2" : "Study 1"), code: "Code: ",
+    closeSlot: "Close the slot", openSlot: "Open the slot", free: "Free", freeNotOffered: "Free, not offered (use Available today)", freeInBreak: "Free, on break (not offered)", bookedInBreak: "Falls in the break: the booking stays", freeTooLate: (late) => `Free, can no longer be booked (${late})`,
+    slotClosed: "Closed",
+    slots: "Slots", bookings: "Bookings", noneThen: "This day had no bookings.", closedNote: "This day is closed: people cannot book.",
+    cancelledSummary: (n) => `${n} ${n === 1 ? "booking cancelled" : "bookings cancelled"} this day`,
+    openWeek: (from, to, next) => `Open Monday to Friday ${next ? "of next week" : "of this week"} with the default times (${from} to ${to})`,
+    openWeekNote: "Opens only the closed days. Does not change the ones already open.", openWeekendNote: "It is the weekend: “this week” is the one that starts on Monday.",
+    openWeeks: (from) => `Open several weeks, starting with the one that begins on ${from}`, weeksLabel: "Weeks to open (1, 2, 4 or 8)", openWeeksBtn: "Open",
+    flexClosed: (from, until) => `This day is closed in the agenda, but “Available today” is on: right now the public sees only the “Available today” times, from ${from} to ${until}.`,
+  },
+
+  upcoming: {
+    title: "Upcoming bookings", more: (n) => `and ${n} more in the next 14 days.`, none: "No bookings in the next 14 days, from the day after tomorrow.",
+  },
+
+  set: {
+    summary: "Settings",
+    studyTitle: "Active study", studyNote: "This is the study the public sees on the booking page.", study1: "Study 1: interaction", study2: "Study 2: locomotion",
+    confirmTitle: "Booking confirmation",
+    confirmNote: "Immediately: the person books and the slot is confirmed, with the calendar buttons and a single e-mail. The e-mail has a button (or a code) to confirm it arrived: this is optional, and each booking in the panel shows whether the person did it. By e-mail: the person receives a link or a code and has 2 hours to confirm, otherwise the slot is lost. People who asked for notices about future studies join the list only if they confirm their e-mail or if you mark “Attended”. If fake bookings start to arrive, go back to “By e-mail”.",
+    instant: "Immediately", byMail: "By e-mail", noRelayConfirm: "With e-mails switched off, bookings are always confirmed immediately.",
+    timesTitle: "Default times",
+    timesLabel: `Start times of a new day (${TURN_SHORT_EN}), separated by commas`,
+    timesSave: "Save times",
+    breakTitle: "Break (for example lunch)", breakFrom: "from", breakUntil: "until", breakSave: "Save the break", breakRemove: "Remove the break",
+    breakNote: "No slot is offered during the break, on any day. Bookings already made stay.",
+    noticeNote: `The public can only book with at least ${MIN_NOTICE_HOURS} hours' notice, except today if you switch on “Available today” (${FLEX_NOTICE_MIN} minutes, back-to-back slots) or on a day for which you switch on the exception from its panel (${SHORT_NOTICE_MIN} minutes before each slot).`,
+    toolsTitle: "Tools", exportCsv: "Export CSV with the names and e-mails of the bookings", remind: "Send tomorrow's reminders", testMail: "Send test e-mail",
+    retention: `Booking data is deleted ${C.bookingRetentionDays} days after the slot: export it first.`,
+    needRelayTools: "Reminders and the test e-mail need the mail relay.",
+    setupTitle: "Setup", ready: "Done", todo: "To do",
+    password: "ADMIN_PASSWORD set and at least 16 characters long (otherwise replace it with a long random one)",
+    relay: "mail relay (MAIL_RELAY_URL and MAIL_RELAY_KEY): without it bookings are confirmed immediately and no e-mails are sent",
+    lastFailure: (stamp, err) => `Warning: last sending error: ${stamp} (${err || "error"})`,
+    mails24: (n, max, skip) => `E-mails in the last 24 hours: ${n} (a Gmail account allows 100 a day; at ${max} new bookings stop being accepted until the number goes down, and from ${skip} you no longer get a notice for each confirmation)`,
+    turnstile: (on, active, lastOk, lastFail) => "Turnstile, the anti-robot check (TURNSTILE_SITEKEY and TURNSTILE_SECRET)" + (on ? ` · ${active ? "active: blocks whoever fails it" : "monitoring: blocks nobody until the first successful check"} · last successful check: ${lastOk ?? "none yet"} · last failure: ${lastFail ?? "none"}` : ""),
+    tsReason: (why) => why || "no reason",
+    cron: (stamp, sent, failed) => "automatic reminders the day before" + (stamp ? ` (last call: ${stamp}, ${sent} sent, ${failed} failed)` : " (in the relay's Apps Script, run installReminder once)"),
+    usageTitle: "Anonymous usage count",
+    usage: (on, stamp) => on
+      ? "Usage count on: once a day this installation sends the author of Approdo a random identifier, the version and the number of sessions with attendance (nothing else: no site address, no lab name, no participant data)." + (stamp ? ` Last attempt to send: ${stamp}.` : " None has been sent so far.") + " To switch it off, write usageCount: false in site.config.js and publish again."
+      : "Usage count off (usageCount: false in site.config.js): this installation sends nothing. To switch it on, remove that line or write usageCount: true.",
+    privacyReview: "privacy notice: it is a starting text and must be reviewed by your institution's data protection office; then write privacyReviewed: true in site.config.js",
+    publicUrl: (url, source) => "public address: " + url + (source === "request" ? " (taken from the address each visitor uses; if you have a domain of your own and want to fix it, write it in baseUrl in site.config.js)" : ""),
+    unconfigured: (key) => `site.config.js: change ${key}, which still has the example value (until you do, the site does not accept bookings)`,
+    langTitle: "Admin language", langNote: "The language of this panel, of the CSV headers, of the consent sheet labels and of the e-mails you receive. It does not change what participants see.",
+    langLabel: "Language", langSave: "Save language",
+  },
+  bannerHtml: "E-mails are switched off. Bookings are confirmed immediately and no e-mail is sent, neither to the person nor to you. To switch them on: Settings &gt; Setup.",
+  logout: "Sign out",
+  viewSite: "View the public page",
+
+  mail: {
+    noticeConfirmed: "Booking confirmed", noticeCancelled: "Cancelled by the person", study: (isTwo) => (isTwo ? "Study 2" : "Study 1"),
+    panelLine: "Day in the panel: ", panelLink: "Open the day in the panel",
+    testSubject: `Test e-mail: bookings (${SN.en})`,
+    testBody: "This is a test e-mail. If you are reading it, the mail relay works.", testPanel: "Panel: ", testLink: "Open the panel",
+  },
+};
+
+const SETS = { es, en, it };
+// The set of the configured admin language (config.js guarantees it is one of ADMIN_LANGS).
 export const AT = SETS[C.adminLanguage];
+// The set of any admin language, for code that picks the language per request (nothing is read from a module-level "current" language).
+export const textsFor = (lang) => SETS[lang] || SETS[C.adminLanguage];
 export { SETS as ADMIN_TEXT_SETS };

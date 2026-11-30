@@ -93,8 +93,8 @@ test("twoStudies: the two-studies card, the switch in the admin panel and the st
 
   const s = await adminSession(env);
   const panel = await adminGet(env, s);
-  assert.equal(panel.includes('value="study:study1"'), C.twoStudies, "switch in the admin panel");
-  assert.equal(panel.includes(AT.set.studyTitle), C.twoStudies);
+  assert.equal(panel.includes('value="study-open:study1"'), C.twoStudies, "yes / no switch in the admin panel");
+  assert.equal(panel.includes(AT.studies.acceptsTitle), C.twoStudies);
   const r = await adminDo(env, s, "study:study2");
   const msg = new URL(r.headers.get("location"), "https://x.invalid").searchParams.get("m");
   if (C.twoStudies) assert.equal(msg, "study");

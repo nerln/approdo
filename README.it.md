@@ -23,6 +23,17 @@ Sessioni di qualsiasi durata, con orari di inizio fissi scelti da te (per esempi
   ([LICENSE](LICENSE)).
 - Un conteggio anonimo d'uso, attivo di default e che si spegne con una riga (qui sotto).
 
+## Novità della 0.5.0
+
+- **Aprire più giorni in una volta.** Nel calendario spunti i giorni (o scegli un giorno della settimana) e li apri o li chiudi con un solo pulsante.
+- **Una nuova panoramica.** In cima all'Agenda ci sono quattro cifre, ciò che richiede attenzione, oggi e domani, e l'avanzamento di ogni studio aperto.
+- **Più studi nello stesso tempo.** Ogni studio ha un interruttore «Accetta prenotazioni: Sì / No». Con più studi aperti, il modulo comincia con «Quale studio?».
+- **La lingua del pannello.** In Impostazioni c'è una casella con spagnolo, inglese e italiano. La scelta vale per il pannello, per le e-mail che ricevi e per i file CSV.
+- **Un modulo che scorre da solo.** Nella pagina pubblica il modulo passa al passo successivo quando quello prima è completo. Senza lo script funziona lo stesso, solo senza lo scorrimento.
+- **Self-hosting.** Il sito può girare su un server tuo, con i dati in un solo file SQLite e le e-mail da un server SMTP ([docs/server.md](docs/server.md), in inglese).
+
+Per aggiornare dalla 0.4.0 non c'è nessun passo sul database. Vedi [docs/aggiornare.md](docs/aggiornare.md).
+
 ## Che cosa esce dalla tua installazione
 
 Quasi niente, e quel poco è scritto qui. Una volta al giorno, quando il ricercatore apre il pannello (o arriva la chiamata
@@ -126,7 +137,7 @@ con `--dry-run` mostra i comandi senza eseguirli. I passi uno per uno sono in `A
 
 **Il partecipante** apre l'indirizzo del sito (anche da un QR sul cartello), nella lingua del suo browser o in quella che sceglie.
 Legge di che studio si tratta, sceglie un giorno e un'ora tra quelli aperti, scrive un nome o alias e l'e-mail, spunta le
-dichiarazioni e prenota. Riceve un'e-mail con un pulsante (o un codice di sei cifre) per confermare entro due ore, poi
+dichiarazioni e prenota. La pagina passa al passo successivo da sola, appena quello prima è completo. Con più studi aperti il primo passo è «Quale studio?». Riceve un'e-mail con un pulsante (o un codice di sei cifre) per confermare entro due ore, poi
 l'e-mail di conferma con giorno, ora, luogo e file per il calendario, e il giorno prima un promemoria. Può annullare con un
 link. Il sito non usa cookie per chi prenota.
 
@@ -167,7 +178,7 @@ prima di pubblicare. Nella cartella `config/` ci sono due configurazioni complet
 | `baseUrl` | **Facoltativo.** Indirizzo pubblico del sito, senza `/` finale, per chi ha un dominio proprio e vuole link sempre uguali. Senza (e senza la variabile `BASE_URL`, che ha la precedenza) ogni link (e-mail, file di calendario, tag di anteprima) usa l'indirizzo con cui è arrivata la richiesta | non impostato |
 | `timeZone` | Fuso orario IANA, per esempio `Europe/Rome`. Tutti gli orari sono ora locale di questo fuso | obbligatorio |
 | `languages` | Lingue offerte: `"es"`, `"en"`, `"it"`. La prima è quella predefinita. Solo queste hanno il selettore di lingua e gli indirizzi corti `/it`, `/en` | obbligatorio |
-| `adminLanguage` | Lingua del pannello di amministrazione: `"es"` o `"it"` | `"es"` |
+| `adminLanguage` | Lingua del pannello di amministrazione finché non ne scegli un'altra in Impostazioni: `"es"`, `"en"` o `"it"` | `"es"` |
 | `sessionMinutes` | Quanto dura la sessione, come detto al partecipante (pagine, e-mail, evento di calendario) | obbligatorio |
 | `slotMinutes` | Quanto calendario occupa una prenotazione: sessione più pausa. Deve essere almeno `sessionMinutes` e al massimo 720 (12 ore). Due turni dello stesso giorno devono iniziare ad almeno questa distanza | obbligatorio |
 | `defaultTimes` | Orari di inizio di un giorno appena aperto (`HH:MM`, minuti qualsiasi, al massimo 12, a distanza di almeno `slotMinutes`, l'ultimo deve finire prima di mezzanotte). Si cambiano poi dal pannello | obbligatorio |
@@ -241,8 +252,11 @@ Le tavolozze sono due, scelte con la chiave `palette`:
 
 ## Il pannello di amministrazione, giorno per giorno
 
-Apri `https://<il-tuo-sito>/admin` e scrivi la password. Il pannello è nella lingua di `adminLanguage` (qui i nomi sono quelli
-italiani; il pannello spagnolo ha gli stessi elementi, vedi la tabella nel riferimento tecnico in fondo).
+Apri `https://<il-tuo-sito>/admin` e scrivi la password. Il pannello è nella lingua di `adminLanguage` finché non ne scegli un'altra: in Impostazioni c'è il riquadro "Lingua del pannello" con
+spagnolo, inglese e italiano, e la scelta (salvata nel database, impostazione `admin_lang`) vale per il pannello, per le e-mail che ricevi,
+per le intestazioni e i nomi dei file dei CSV e per le etichette del foglio di consenso da stampare. Non cambia ciò che vedono i
+partecipanti e funziona qualunque siano le lingue pubbliche (un pannello in inglese su un sito solo in spagnolo va bene). Qui i nomi sono
+quelli italiani; gli altri pannelli hanno gli stessi elementi, vedi la tabella nel riferimento tecnico in fondo.
 
 Il pannello ha **cinque sezioni**, scelte con la barra in alto (semplici link, nessuno script): **Agenda** (oggi e domani, il calendario
 del mese, il giorno scelto, le prossime prenotazioni e, se hai fissato un obiettivo, l'avanzamento dello studio attivo), **Studi**
@@ -255,6 +269,14 @@ accessibile di ogni cella dice il giorno della settimana.
 - **Aprire i giorni.** Dal calendario del mese scegli un giorno e aprilo: ottiene gli orari predefiniti. C'è anche l'azione
   rapida per aprire in una volta la settimana (lunedì-venerdì) o 1, 2, 4 o 8 settimane. Si aprono solo giorni futuri entro
   `daysAhead`. Un giorno con prenotazioni in attesa o confermate non si può chiudere: prima annulli quelle.
+- **Più giorni in una volta.** Ogni giorno da oggi al limite di `daysAhead` ha una casella da spuntare. Spunti i giorni che vuoi, in qualunque ordine, e premi
+  «Apri i giorni selezionati» o «Chiudi i giorni selezionati»: fino a 60 giorni insieme. Shift + clic spunta un intervallo (con lo script; senza,
+  le caselle funzionano lo stesso). «Seleziona per giorno della settimana» spunta, per esempio, tutti i martedì e i giovedì del mese che vedi.
+  L'apertura dà gli orari predefiniti e lascia stare i giorni già aperti. La chiusura lascia aperti i giorni con prenotazioni in attesa o
+  confermate, e il messaggio dice quanti sono.
+- **La panoramica.** In cima all'Agenda: quattro cifre (sessioni di oggi, sessioni di domani, partecipanti fatti, turni liberi nei prossimi
+  7 giorni), un elenco «Richiede attenzione» (prenotazioni in attesa che stanno per scadere, sessioni passate senza presenza o assenza, nessun
+  turno libero), oggi e domani uno dopo l'altro, e l'avanzamento di ogni studio aperto. «Disponibile oggi» e la pausa giornaliera sono sotto «Altre opzioni».
 - **Cambiare gli orari di inizio.** Per sempre (per i giorni che aprirai da ora): Impostazioni, orari predefiniti, scrivi
   `HH:MM` separati da virgola. Il sito rifiuta orari che si sovrappongono (meno di `slotMinutes` tra due inizi) e un ultimo
   turno che finisce dopo mezzanotte. Per un singolo giorno già aperto: nel pannello del giorno apri o chiudi i singoli orari.
@@ -297,7 +319,7 @@ accessibile di ogni cella dice il giorno della settimana.
   della configurazione, **senza copiare nessun testo**: una riga conserva solo ciò che è diverso dal testo di serie, quindi salvare senza
   cambiare niente non cambia niente. Da quel momento la fonte è il pannello: titolo, descrizione, "cosa farai"
   e requisiti per ogni lingua, le dichiarazioni (epilessia, disturbi vestibolari), un obiettivo di partecipanti, come lo studio compare
-  nell'elenco pubblico (nascosto, più avanti, già concluso), "Attiva questo studio", "Salva e attiva questo studio",
+  nell'elenco pubblico (nascosto, più avanti, già concluso), un interruttore «Accetta prenotazioni: Sì / No» per ogni studio (più studi possono essere aperti insieme, con un solo calendario: il modulo chiede allora «Quale studio?» per primo), "Salva e accetta prenotazioni",
   "Archivia questo studio" (mai cancellato) e "Nuovo studio". Un salvataggio rifiutato, o fatto mentre lo studio cambiava, ti restituisce lo stesso modulo con ciò che avevi scritto. Come si fa, con i limiti di lunghezza: [docs/studi.md](docs/studi.md). Se hai un solo studio e non vuoi
   la sezione, non la usi: nulla cambia. I testi del sito di serie si riscrivono come spiega [docs/testi.md](docs/testi.md).
 - **Foglio di consenso informato.** Per ogni studio e lingua puoi compilare dal pannello il contenuto del foglio che la persona firma su
@@ -308,7 +330,7 @@ accessibile di ogni cella dice il giorno della settimana.
   non nomina l'epilessia quando il modulo la chiede. Sul foglio il blocco della persona (nome in stampatello, data, firma) precede quello del ricercatore
   (un interruttore mette per primo il blocco del ricercatore), in fondo c'è una riga con il nome dello studio e la data dell'ultima modifica, e la striscia
   sullo schermo conta le parentesi quadre che restano. Dettagli: [docs/consenso.md](docs/consenso.md).
-- **Avanzamento.** Se lo studio attivo ha un obiettivo, in cima all'Agenda vedi "N di M partecipanti", una barra, quanti sono ancora
+- **Avanzamento.** Se uno studio aperto ha un obiettivo, in cima all'Agenda vedi "N di M partecipanti", una barra, quanti sono ancora
   prenotati per i prossimi giorni e quanti ne mancano. Contano come fatte le prenotazioni segnate "Presente", comprese quelle già cancellate
   dal sito (che conserva solo conteggi per settimana: vedi [docs/privacy.md](docs/privacy.md)). Per i partecipanti fatti senza la pagina di
   prenotazione imposti «Partecipanti fatti al di fuori del sito» (nel modulo dello studio o in un piccolo modulo sotto l'avanzamento): si somma al numero dei partecipanti già fatti.
@@ -438,6 +460,13 @@ I test:
 Ognuno lavora su una copia temporanea e non modifica i tuoi file. Per stampare il cartello con il QR code: `npm install` e
 `npm run qr -- https://il-tuo-sito/`.
 
+## Self-hosting, su un server tuo
+
+Se la tua istituzione vuole i dati su una macchina che controlla, Approdo gira anche come piccolo server Node (Node 22.13 o più
+recente, nessun `npm install`): lo stesso sito, con i dati in un solo file SQLite, la posta dal tuo server SMTP, un comando di backup
+e uno strumento che porta qui un sito già attivo su Cloudflare. Si avvia con `node server/server.mjs`. La guida è
+[docs/server.md](docs/server.md) (in inglese); ogni impostazione è in `server/env.example`.
+
 ## Aggiornare, GitHub e smontare
 
 Per aggiornare il sito a una versione nuova del modello (il database si aggiorna da solo alla prima visita) vedi
@@ -460,6 +489,7 @@ sezione "Tearing down".
 | `PUBLISHING.md`, `scripts/set-owner.mjs` | Per chi pubblica una copia del repository: mette il tuo account GitHub nell'indirizzo del repository, al posto del segnaposto o dell'account di chi ha pubblicato la copia da cui sei partito |
 | `docs/img/` | Le immagini di questo file |
 | `LICENSE`, `CREDITS.md`, `SECURITY.md`, `CITATION.cff` | Licenza del codice (Attribution Assurance License: termini BSD più un credito visibile), licenza a parte della foto, sicurezza e limiti noti, come citare Approdo |
+| `server/` | La variante self-hosted: server Node, adattatore SQLite, client SMTP, strumenti di backup e di importazione, file per Docker e systemd, `env.example` ([docs/server.md](docs/server.md)) |
 | `apps-script/Code.gs` | Il relay di posta per Google Apps Script |
 | `schema.sql`, `src/schema.js`, `src/migrate.js` | Tabelle del database: `schema.sql` è l'unica fonte, `src/schema.js` ne è la copia generata (`npm run build:schema`) e `src/migrate.js` le crea e le aggiorna da solo alla prima richiesta |
 | `src/`, `public/` | Il codice del sito (non si modifica per configurarlo). `src/usage.js` è il conteggio anonimo d'uso |
@@ -493,10 +523,12 @@ Per chi sviluppa o per l'assistente IA. Il comportamento descritto qui è quello
   archiviato, dichiarazioni, stato pubblico e i soli testi che differiscono da quelli di serie; vuota finché non salvi uno studio) e `tallies`; la versione 3
   porta `tallies` a conteggi **per settimana ISO** (studio, lunedì, stato: senza nomi né e-mail, mai cancellata; i conteggi per giorno già
   esistenti vengono sommati nel lunedì della loro settimana). Come cambiare lo schema in futuro: [docs/aggiornare.md](docs/aggiornare.md).
-- **Etichette del pannello.** Con `adminLanguage: "es"` le sezioni si chiamano "Hoy y mañana" (italiano: "Oggi e domani"),
+- **Etichette del pannello.** Con il pannello in spagnolo le sezioni si chiamano "Hoy y mañana" (italiano: "Oggi e domani"),
   "Próximas reservas" ("Prossime prenotazioni"), "Ajustes" ("Impostazioni"), "Puesta en marcha" ("Messa in funzione"),
   "Invitar" ("Invita"), "Disponible hoy" ("Disponibile oggi"), "Asistió" / "No vino" ("Presente" / "Assente"). Le sezioni: "Agenda",
-  "Estudios" ("Studi"), "Contactos" ("Contatti"), "Datos" ("Dati"), "Ajustes" ("Impostazioni").
+  "Estudios" ("Studi"), "Contactos" ("Contatti"), "Datos" ("Dati"), "Ajustes" ("Impostazioni"). In inglese: "Today and tomorrow",
+  "Upcoming bookings", "Settings", "Setup", "Invite", "Available today", "Attended" / "No-show"; le sezioni "Agenda", "Studies",
+  "Contacts", "Data", "Settings".
 - **Test.** `scripts/test.mjs [percorso-config] [--suite test|test-generic]` copia il progetto in una cartella temporanea, vi scrive
   la configurazione scelta come `site.config.js` ed esegue `node --test`: la configurazione non si cambia mai a runtime.
 - **Variabili e password su Cloudflare.** Password (`npx wrangler secret put NOME`, o la dashboard): `ADMIN_PASSWORD`, `MAIL_RELAY_URL`,

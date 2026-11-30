@@ -11,7 +11,7 @@ export const PRODUCT_URL = "https://github.com/nerln/approdo";
 // The product website, the target of the "Made with Approdo" link.
 export const PRODUCT_SITE = "https://nerln.github.io/approdo/";
 // The version of this copy. Keep it equal to the version of package.json (a test checks it).
-export const PRODUCT_VERSION = "0.4.0";
+export const PRODUCT_VERSION = "0.5.0";
 // Where the anonymous usage count goes (see src/usage.js and the section "Anonymous usage count" of docs/privacy.md).
 export const USAGE_URL = "https://approdo-stats.nerln.workers.dev/ping";
 

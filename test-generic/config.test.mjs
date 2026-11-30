@@ -76,7 +76,7 @@ test("validation: unknown language, empty languages, wrong admin language", () =
   rejects((c) => { c.languages = ["fr"]; }, /unknown language "fr"/);
   rejects((c) => { c.languages = []; }, /languages must not be empty/);
   rejects((c) => { c.languages = ["en", "en"]; }, /twice/);
-  rejects((c) => { c.adminLanguage = "en"; }, /adminLanguage must be one of es, it/);
+  rejects((c) => { c.adminLanguage = "fr"; }, /adminLanguage must be one of es, en, it/);
 });
 
 test("validation: time zone, e-mail, address, unknown key, place per language", () => {

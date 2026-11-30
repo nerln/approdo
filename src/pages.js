@@ -161,7 +161,7 @@ function studiesCard(S, lang, reg) {
     const t = ownTitle(x, lang) || (x.id === "study1" ? S.twoS1.replace(/\.$/, "") : x.id === "study2" ? S.twoS2.replace(/\.$/, "") : S.title);
     return `${t}${/[.!?:]$/.test(t) ? "" : "."} ${word(x)}`;
   });
-  return `<section class="info-block"><h2>${esc(S.manyH)}</h2><p>${esc(S.manyIntro)}</p>${ul(items)}<p>${esc(S.manyNotice)}</p></section>
+  return `<section class="info-block"><h2>${esc(S.manyH)}</h2><p>${esc(listed.filter((x) => publicStateOf(x, reg) === "now").length > 1 ? S.manyIntroNow : S.manyIntro)}</p>${ul(items)}<p>${esc(S.manyNotice)}</p></section>
 `;
 }
 
@@ -184,11 +184,14 @@ export function indexPage(env, L, { study, days, formToken, error, errorField = 
   const own = sv ? ownTitle(sv, L.lang) : "";
   const s = rt || S[study] || S.study1;
   const decl = sv ? sv.declarations : declarationsFor(study);
+  // Several studies take bookings: the form starts with the choice of the study (`study` is the one chosen, shown in full).
+  const openIds = reg && Array.isArray(reg.activeIds) ? reg.activeIds : [study];
+  const multi = openIds.length > 1 && !unconfigured;
   const v = (k) => esc(values[k] ?? "");
   const chk = (k) => (values[k] ? " checked" : "");
   // Campo con el fallo: aria-invalid y aria-describedby apuntan al mensaje; el resumen de arriba enlaza al campo.
   const inv = (k) => (error && errorField === k ? ' aria-invalid="true" aria-describedby="err"' : "");
-  const target = { slot: "s1", name: "name", email: "email", noepi: "noepi", vestibular: "vestibular", accept: "accept" }[errorField] || "book-form";
+  const target = { slot: "s1", name: "name", email: "email", noepi: "noepi", vestibular: "vestibular", accept: "accept", study: "s0" }[errorField] || "book-form";
   const errBox = error ? `<div class="error" role="alert" id="err"><p><strong>${esc(error)}</strong></p><p><a href="#${target}">${esc(S.errGo)}</a></p></div>\n` : "";
   let chosen = "";
   const slotsHtml = days
@@ -204,20 +207,44 @@ export function indexPage(env, L, { study, days, formToken, error, errorField = 
         .join("")}</div></fieldset>`;
     })
     .join("");
+  const bundleOf = (id) => {
+    const x = reg && reg.table ? reg.studies.find((y) => y.id === id) : null;
+    const r = x ? resolveTexts(L.lang, x) : null;
+    const d = x ? x.declarations : declarationsFor(id);
+    const t = r || S[id] || S.study1;
+    return { x, t, d, own: x ? ownTitle(x, L.lang) : "", title: r ? r.title : S.title, reqs: [...t.reqs, ...(d.epilepsy ? [S.reqEpilepsy] : []), ...(d.vestibular ? [S.reqVestibular] : [])] };
+  };
+  // The name of a study in the list of choices: its own title, else the name the configuration gives it, else its name.
+  const labelOf = (id) => {
+    const b = bundleOf(id);
+    return b.own || (id === "study1" ? S.twoS1.replace(/\.$/, "") : id === "study2" ? S.twoS2.replace(/\.$/, "") : b.x ? b.x.name : S.title);
+  };
+  const n = (k) => (multi ? k + 1 : k);
+  const idSfx = (id) => (id === study ? "" : `-${id}`);
+  const declFields = (d, id) => {
+    const sfx = idSfx(id), off = id === study ? "" : " disabled";
+    return `${d.epilepsy ? `<p class="check"><label><input type="checkbox" id="noepi${sfx}" name="noepi" value="1" required${id === study ? chk("noepi") + inv("noepi") : ""}${off}> <span>${esc(S.noepi)}</span></label></p>
+` : ""}${d.vestibular ? `<p class="check"><label><input type="checkbox" id="vestibular${sfx}" name="vestibular" value="1" required${id === study ? chk("vestibular") + inv("vestibular") : ""}${off}> <span>${esc(S.vest)}</span></label></p>` : ""}`;
+  };
+  const studyStep = multi
+    ? `<div class="step"><h3 class="step-title" id="s0"><span class="num">1</span>${esc(S.stepStudy)}</h3><p class="note">${esc(S.stepStudyHelp)}</p>
+<div role="radiogroup" aria-labelledby="s0" class="study-pick">${openIds.map((id) => `<p class="check"><label><input type="radio" name="study" value="${esc(id)}" required${id === study ? " checked" : ""}${id === study ? inv("study") : ""}> <span>${esc(labelOf(id))}</span></label> <a class="study-show" href="${esc(lk(L, `/?study=${encodeURIComponent(id)}#${L.lang === "es" ? "reserva" : "book"}`))}">${esc(S.studyShow)}</a></p>`).join("\n")}</div><input type="hidden" name="shown" value="${esc(study)}"></div>
+`
+    : "";
   const form = days.length
     ? `<form method="post" action="${esc(pp(L, "/reservar"))}" id="book-form" novalidate>
 <p class="note">${esc(S.requiredNote)}</p>
-<div class="step"><h3 class="step-title" id="s1"><span class="num">1</span>${esc(S.step1)}</h3><p class="note">${esc(S.step1Help)}</p>
+${studyStep}<div class="step"><h3 class="step-title" id="s1"><span class="num">${n(1)}</span>${esc(S.step1)}</h3><p class="note">${esc(S.step1Help)}</p>
 ${slotsHtml}</div>
-<div class="step"><h3 class="step-title" id="s2"><span class="num">2</span>${esc(S.step2)}</h3><p class="note">${esc(mailText(L.lang, "step2Help", relayOn(env)))}</p>
+<div class="step"><h3 class="step-title" id="s2"><span class="num">${n(2)}</span>${esc(S.step2)}</h3><p class="note">${esc(mailText(L.lang, "step2Help", relayOn(env)))}</p>
 <p class="field"><label for="name">${esc(S.nameL)}</label><input id="name" name="name" type="text" maxlength="40" required autocomplete="nickname" value="${v("name")}"${inv("name")}></p>
 <p class="field"><label for="email">${esc(S.emailL)}</label><input id="email" name="email" type="email" maxlength="120" required autocomplete="email" value="${v("email")}"${inv("email")}></p>
 <div class="hp" aria-hidden="true"><label>${esc(S.hpL)}<input name="web" type="text" tabindex="-1" autocomplete="off"></label></div>
 <input type="hidden" name="t" value="${esc(formToken)}"></div>
-<div class="step"><h3 class="step-title" id="s3"><span class="num">3</span>${esc(S.step3)}</h3><p class="note">${esc(S.step3Help)}</p>
+<div class="step"><h3 class="step-title" id="s3"><span class="num">${n(3)}</span>${esc(S.step3)}</h3><p class="note">${esc(S.step3Help)}</p>
 <div aria-live="polite"><div class="summary" id="summary"${chosen ? "" : " hidden"}><strong>${esc(S.summaryL)}</strong> <span id="summary-text">${esc(chosen)}</span></div></div>
-${decl.epilepsy ? `<p class="check"><label><input type="checkbox" id="noepi" name="noepi" value="1" required${chk("noepi")}${inv("noepi")}> <span>${esc(S.noepi)}</span></label></p>
-` : ""}${decl.vestibular ? `<p class="check"><label><input type="checkbox" id="vestibular" name="vestibular" value="1" required${chk("vestibular")}${inv("vestibular")}> <span>${esc(S.vest)}</span></label></p>` : ""}
+${multi ? openIds.map((id) => `<div class="decl-pane" data-study="${esc(id)}"${id === study ? "" : " hidden"}>${declFields(bundleOf(id).d, id)}</div>`).join("\n") : `${decl.epilepsy ? `<p class="check"><label><input type="checkbox" id="noepi" name="noepi" value="1" required${chk("noepi")}${inv("noepi")}> <span>${esc(S.noepi)}</span></label></p>
+` : ""}${decl.vestibular ? `<p class="check"><label><input type="checkbox" id="vestibular" name="vestibular" value="1" required${chk("vestibular")}${inv("vestibular")}> <span>${esc(S.vest)}</span></label></p>` : ""}`}
 <p class="check"><label><input type="checkbox" id="accept" name="accept" value="1" required${chk("accept")}${inv("accept")}> <span>${S.accept(esc(pp(L, "/condiciones")), esc(pp(L, "/privacidad")))}</span></label></p>
 <div class="optional"><p class="check"><label><input type="checkbox" name="future" value="1"${values.future === "1" ? " checked" : ""}> <span>${esc(S.futureL)}</span></label></p><p class="note">${esc(instant ? S.futureNoteInstant : S.futureNote)}</p></div>
 ${turnstileKey ? `<div class="cf-turnstile" data-sitekey="${esc(turnstileKey)}" data-action="reserva" data-language="${L.lang}"></div><noscript><p class="note">${esc(S.noscriptTs)}</p></noscript>` : ""}
@@ -232,6 +259,10 @@ ${turnstileKey ? `<div class="cf-turnstile" data-sitekey="${esc(turnstileKey)}" 
   const anchor = L.lang === "es" ? "reserva" : "book";
   const reqList = [...s.reqs, ...(decl.epilepsy ? [S.reqEpilepsy] : []), ...(decl.vestibular ? [S.reqVestibular] : [])];
   const title = rt ? rt.title : S.title;
+  // With several open studies the texts of every one travel in data attributes, so that the script can switch them without a reload.
+  const alt = (fn) => (multi ? ` data-alt="${esc(JSON.stringify(Object.fromEntries(openIds.map((id) => [id, fn(bundleOf(id))]))))}"` : "");
+  const altTitle = alt((b) => b.title), altLead = alt((b) => b.t.lead || S.lead), altDoes = alt((b) => b.t.does);
+  const altReqs = multi ? ` data-alt-list="${esc(JSON.stringify(Object.fromEntries(openIds.map((id) => [id, bundleOf(id).reqs]))))}"` : "";
   // A site that still holds the shipped example values takes no bookings: a short notice page takes the place of the form.
   if (unconfigured)
     return layout(env, L, { body: `${errBox}${berthSvg("berth state-glyph")}
@@ -244,8 +275,8 @@ ${turnstileKey ? `<div class="cf-turnstile" data-sitekey="${esc(turnstileKey)}" 
 ${form}</section>`;
   // The information blocks next to the form; the art area belongs to them, except under the theatre palette (it stands on the band).
   const details = (art) => `<section class="study-details" aria-label="${esc(S.doesH)}">
-${art}<section class="info-block"><h2>${esc(S.doesH)}</h2><p>${esc(s.does)}</p></section>
-${reqList.length ? `<section class="info-block"><h2>${esc(S.reqH)}</h2>${list(reqList)}</section>` : ""}
+${art}<section class="info-block"><h2>${esc(S.doesH)}</h2><p${altDoes}>${esc(s.does)}</p></section>
+${multi ? `<section class="info-block"${reqList.length ? "" : " hidden"}><h2>${esc(S.reqH)}</h2><ul${altReqs}>${reqList.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></section>` : reqList.length ? `<section class="info-block"><h2>${esc(S.reqH)}</h2>${list(reqList)}</section>` : ""}
 ${reg && reg.table ? studiesCard(S, L.lang, reg) : C.twoStudies ? `<section class="info-block"><h2>${esc(S.twoH)}</h2><p>${esc(S.twoIntro)}</p>${list([`${S.twoS1} ${study === "study2" ? S.twoDone : S.twoNow}`, `${S.twoS2} ${study === "study2" ? S.twoNow : S.twoLater}`])}<p>${esc(S.twoNotice)}</p></section>
 ` : ""}
 <section class="info-block"><h2>${esc(S.rightsH)}</h2>${list(S.rights)}</section>
@@ -253,8 +284,8 @@ ${reg && reg.table ? studiesCard(S, L.lang, reg) : C.twoStudies ? `<section clas
 </section>`;
   const body = theatre
     ? `${errBox}<div class="stage"><div class="stage-inner">
-<section class="study-intro" aria-labelledby="hero-title"><h1 id="hero-title">${esc(title)}</h1>
-<p class="lede">${esc(s.lead || S.lead)}</p>
+<section class="study-intro" aria-labelledby="hero-title"><h1 id="hero-title"${altTitle}>${esc(title)}</h1>
+<p class="lede"${altLead}>${esc(s.lead || S.lead)}</p>
 ${factsHtml}
 <p class="stage-cta"><a class="button secondary" href="#${anchor}">${esc(S.bookH)}</a></p></section>
 <div class="stage-art">${artArea(S)}</div>
@@ -263,8 +294,8 @@ ${factsHtml}
 ${panel}
 ${details("")}</div>`
     : `${errBox}<section class="study-intro" aria-labelledby="hero-title">
-<h1 id="hero-title">${esc(title)}</h1>
-<p class="lede">${esc(s.lead || S.lead)}</p>
+<h1 id="hero-title"${altTitle}>${esc(title)}</h1>
+<p class="lede"${altLead}>${esc(s.lead || S.lead)}</p>
 ${factsHtml}
 <p class="jump"><a class="button secondary" href="#${anchor}">${esc(S.bookH)}</a></p>
 </section>

@@ -18,6 +18,9 @@ const stored = (DB, id) => parseStored(DB.raw.prepare("SELECT data FROM studies 
 const studyRows = (DB) => DB.raw.prepare("SELECT id FROM studies ORDER BY position").all().map((r) => r.id);
 const home = async (env, lang = L0) => text(await call(env, req(`/?lang=${lang}`)));
 const has = (html, t) => html.includes(esc(t));
+// One entry of the legend of the stacked bar in the agenda: kind is site, outside, booked or missing.
+const LEG = { site: "legendSite", outside: "legendOutside", booked: "legendBooked", missing: "legendMissing" };
+const legendHas = (html, kind, n) => html.includes(`<i class="stk-sw sw-${kind}" aria-hidden="true"></i><span>${esc(AT.overview[LEG[kind]])}</span> <strong>${n}</strong>`);
 // A booking written straight into the table (the flows that matter are exercised through the pages elsewhere).
 let k = 0;
 function ins(DB, o = {}) {
@@ -69,7 +72,7 @@ test("the panel has five sections chosen with ?s=, a navigation of plain links, 
     assert.ok(h.includes(MARK.agenda) && !h.includes(MARK.studies), bad);
   }
   // no inline code anywhere
-  for (const h of [...Object.values(pages), all]) assert.ok(!/<style|\sstyle=|<script|\son[a-z]+=/.test(h));
+  for (const h of [...Object.values(pages), all]) assert.ok(!/<style|\sstyle=|<script(?![^>]*\ssrc="\/admin\.js")|\son[a-z]+=/.test(h)); // the one script is /admin.js, a file
 });
 
 test("the studies, contacts, data and settings sections carry their own name in every form; the agenda forms carry none", async () => {
@@ -358,11 +361,12 @@ test("a study can be archived and restored, never deleted; the active study cann
   assert.ok(has(arch, AT.studies.archivedMark));
   assert.match(arch, new RegExp(`value="study-restore:${a}"`));
   assert.ok(!arch.includes(`value="study-archive:${a}"`));
-  assert.ok(!arch.includes(`value="study:${a}"`), "no 'make active' for an archived study");
+  assert.ok(!arch.includes(`value="study-open:${a}"`), "no 'accepts bookings' button for an archived study");
   // hidden from the choices of the switch and refused as the active one
-  const sw = (await adminGet(env, s, "?s=studies")).split("<h3>" + esc(AT.set.studyTitle) + "</h3>")[1] || "";
-  assert.ok(!sw.split("</form>")[0].includes("Archive me"), "an archived study is not among the choices of the switch");
+  const sw = (await adminGet(env, s, "?s=studies")).split("<h3>" + esc(AT.studies.acceptsTitle) + "</h3>")[1] || "";
+  assert.ok(sw.includes("Keep me") && !sw.split("</form>")[0].includes("Archive me"), "an archived study is not among the choices of the switch");
   assert.equal(code(await adminDo(env, s, `study:${a}`, { s: "studies" })), "denied");
+  assert.equal(code(await adminDo(env, s, `study-open:${a}`, { s: "studies" })), "denied");
   assert.equal(await D.getActiveStudy(DB), b);
   // restored
   assert.equal(code(await adminDo(env, s, `study-restore:${a}`, { s: "studies" })), "study-restored");
@@ -427,11 +431,11 @@ test("progress: done counts the attended bookings, the ones already purged inclu
   DB.raw.exec(`INSERT INTO tallies (study, week, status, n) VALUES ('${id}', '2026-08-31', 'attended', 1), ('${id}', '2026-08-31', 'noshow', 4)`);
   const agenda = await adminGet(env, s, "?s=agenda");
   assert.ok(has(agenda, AT.progress.of(3, 5)), "2 live + 1 purged = 3 of 5");
-  assert.match(agenda, /<progress class="prog" max="5" value="3"[^>]*>60%<\/progress>/);
-  assert.ok(has(agenda, AT.progress.booked(1)), "one still booked for the coming days");
-  assert.ok(has(agenda, AT.progress.remaining(2)), "two remain");
+  assert.match(agenda, /<svg class="stack"[^>]*>/);
+  assert.ok(legendHas(agenda, "booked", 1), "one still booked for the coming days");
+  assert.ok(legendHas(agenda, "missing", 1), "the other one is missing (3 done + 1 booked + 1 missing = 5)");
   assert.ok(agenda.indexOf('id="prog-title"') > 0 && agenda.indexOf('id="prog-title"') < agenda.indexOf('id="cal-title"'), "in the block above the calendar, beside today and tomorrow");
-  assert.ok(!/<progress[^>]*style=/.test(agenda));
+  assert.ok(!/<svg[^>]*style=/.test(agenda) && !/<rect[^>]*style=/.test(agenda));
   const list = await adminGet(env, s, `?s=studies&st=${id}`);
   assert.ok(has(list, AT.progress.of(3, 5)));
   assert.ok(has(list, AT.studies.targetOf(5)));
@@ -439,21 +443,21 @@ test("progress: done counts the attended bookings, the ones already purged inclu
   await adminDo(env, s, `study-save:${id}`, { s: "studies", ...fields({ name: "Progress", target: "3" }) });
   const done = await adminGet(env, s, "?s=agenda");
   assert.ok(has(done, AT.progress.of(3, 3)) && has(done, AT.progress.reached));
-  assert.match(done, /<progress class="prog" max="3" value="3"/);
+  assert.ok(done.includes('<rect class="sw-site" x="0" y="0" width="100" height="1"/>') && !done.includes('<rect class="sw-missing"'), "reached: the bar is all done");
   // more than the target: the bar stops at the target, the number does not lie
   await adminDo(env, s, `study-save:${id}`, { s: "studies", ...fields({ name: "Progress", target: "2" }) });
   const over = await adminGet(env, s, "?s=agenda");
   assert.ok(has(over, AT.progress.of(3, 2)));
-  assert.match(over, /<progress class="prog" max="2" value="2"/);
+  assert.ok(over.includes('<rect class="sw-site" x="0" y="0" width="100" height="1"/>'), "the bar is full");
   // no target: no bar in the agenda, the list says what is known
   await adminDo(env, s, `study-save:${id}`, { s: "studies", ...fields({ name: "Progress", target: "" }) });
   const none = await adminGet(env, s, "?s=agenda");
-  assert.ok(!none.includes("<progress") && !none.includes('id="prog-title"'));
+  assert.ok(!none.includes('class="stack"') && none.includes('id="prog-title"'), "no bar without a target; the counts stay");
   assert.ok(has(await adminGet(env, s, `?s=studies&st=${id}`), AT.studies.doneNoTarget(3, 1)));
   // the study that is not active does not show in the agenda
   await adminDo(env, s, `study-save:${id}`, { s: "studies", ...fields({ name: "Progress", target: "5" }) });
   await adminDo(env, s, "study:study1", { s: "studies" });
-  assert.ok(!(await adminGet(env, s, "?s=agenda")).includes("<progress"));
+  assert.ok(!(await adminGet(env, s, "?s=agenda")).includes('class="stack"'));
   assert.ok((await adminGet(env, s, "?s=studies")).includes("<progress"), "but the list shows it");
 });
 

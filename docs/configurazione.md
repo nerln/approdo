@@ -38,7 +38,9 @@ che nel README non stanno.
   Ogni lingua elencata ha: il selettore di lingua, i tag `hreflang`, l'indirizzo corto (`/it`, `/en`: comodo per il QR del
   cartello) e le e-mail in quella lingua. Le lingue conosciute sono `es`, `en`, `it`. Per ognuna devi scrivere i testi di
   `place` e, se usi i crediti, di `hero.creditHtml`.
-- **`adminLanguage`**: `"es"` o `"it"`. Cambia solo il pannello `/admin` e gli avvisi che ricevi tu.
+- **`adminLanguage`**: `"es"`, `"en"` o `"it"`. Cambia solo il pannello `/admin` e gli avvisi che ricevi tu, e vale finché non scegli un'altra
+  lingua in Impostazioni > Lingua del pannello (la scelta è salvata nel database, impostazione `admin_lang`, e ha la precedenza). Non serve che
+  la lingua del pannello sia una delle `languages` pubbliche.
 
 ## Sessioni e orari
 

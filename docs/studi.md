@@ -47,7 +47,7 @@ sito: i testi della pagina di prenotazione, le dichiarazioni sanitarie del modul
      il campo del modulo non lo taglia. Sotto ogni campo con un limite c'è una riga con il limite.
 3. **Salva studio.** Un testo troppo lungo non viene tagliato: il salvataggio viene rifiutato, **la pagina torna con lo stesso modulo
    compilato con ciò che avevi scritto**, un avviso in cima e l'errore accanto al campo (che dice quale campo e quale lingua).
-   Su uno studio non attivo c'è anche **Salva e attiva questo studio**: salva e lo rende lo studio attivo in un colpo solo. Dopo un
+   Su uno studio che non accetta ancora prenotazioni c'è anche **Salva e accetta prenotazioni**: salva e lo aggiunge agli studi aperti in un colpo solo (gli altri restano aperti). Dopo un
    salvataggio si ritorna al modulo (ancora `#studies-edit`) e la lingua dell'anteprima resta quella scelta; i link della lingua
    dell'anteprima restano sull'anteprima.
    **Se lo studio è cambiato nel frattempo** (in un'altra scheda, o da un'altra richiesta contemporanea) il salvataggio non scrive nulla: ogni
@@ -57,8 +57,32 @@ sito: i testi della pagina di prenotazione, le dichiarazioni sanitarie del modul
 4. A fianco c'è l'**anteprima**: come apparirà la parte dello studio nella pagina di prenotazione, con l'ultimo salvataggio, in una lingua
    alla volta (i link cambiano la lingua dell'anteprima). Nella pagina pubblica "Cosa farai" e i requisiti vengono **dopo** il modulo di
    prenotazione, nelle schede a fianco; nell'anteprima sono mostrati insieme (c'è una nota che lo dice).
-5. **Attiva questo studio** lo rende quello che il pubblico vede e a cui si riferiscono le nuove prenotazioni. Un solo studio è attivo. I
-   pulsanti con i nomi degli studi, in cima all'elenco, fanno lo stesso.
+5. **Accetta prenotazioni: Sì / No.** In cima alla sezione, per ogni studio non archiviato, c'è un interruttore «Accetta prenotazioni: Sì / No».
+   Gli studi con «Sì» sono quelli **aperti**: il pubblico può prenotarli e le nuove prenotazioni si riferiscono a loro. Possono essere
+   più d'uno insieme (vedi sotto). **Almeno uno studio resta aperto**: il «No» dell'ultimo studio aperto è spento e il server lo rifiuta.
+
+## Più studi aperti insieme (un solo calendario)
+
+Le impostazioni dicono quali studi sono aperti nell'impostazione `active_studies` (un elenco JSON di identificativi, nella tabella
+`settings`: nessuna modifica dello schema). **Se manca**, gli studi aperti sono il solo studio che dà l'impostazione `active_study`, come
+prima: un sito aggiornato si comporta esattamente come prima finché non tocchi un interruttore. Gli identificativi sconosciuti o archiviati
+vengono ignorati; se non resta nulla di valido si torna allo studio singolo. Lo studio predefinito è il primo, per posizione, fra quelli aperti.
+
+- **Con uno studio aperto la pagina pubblica è quella di sempre, carattere per carattere**: nessun passo in più, nessun campo `study`
+  (un test confronta la pagina con quella prodotta dal codice precedente).
+- **Con più studi aperti** il modulo di prenotazione comincia con un primo passo **«Quale studio?»** (pulsanti di scelta, obbligatori; i passi
+  diventano 1-4) e la pagina mostra titolo, descrizione, «cosa farai», requisiti e dichiarazioni dello studio scelto. Funziona **senza
+  JavaScript**: accanto a ogni scelta c'è il link «Mostra questo studio» (`/?study=<id>`) e il server compone la pagina di quello studio (un
+  `?study=` sconosciuto o non aperto dà lo studio predefinito). **Con JavaScript** la scelta cambia testi e caselle senza ricaricare la pagina
+  (`public/booking.js`, che conosce anche il nuovo primo passo per lo scorrimento automatico).
+- **La prenotazione**: lo studio arriva dal modulo ed è controllato dal server contro l'insieme degli aperti; uno studio non aperto, che non
+  esiste o mancante viene rifiutato con un messaggio chiaro e il modulo torna con ciò che avevi scritto. Lo studio decide le dichiarazioni
+  richieste (controllate dal server). Il calendario è **uno solo**: un turno ammette una sola sessione, di qualunque studio, e una persona ha una
+  sola prenotazione viva alla volta. La regola «chi è già venuto non può prenotare di nuovo lo stesso studio» vale **per studio**.
+- **E-mail e avviso al ricercatore** nominano lo studio quando gli studi sono più d'uno (come già facevano).
+- **Panoramica dell'Agenda**: la cifra «Partecipanti fatti» e il blocco di avanzamento con la barra compaiono **una volta per studio aperto**
+  (una riga ciascuno), e la cronologia di oggi e domani indica lo studio di ogni sessione quando gli studi aperti sono più d'uno.
+- Il foglio di consenso e le pagine «Condizioni» e «Privacy» non cambiano con lo studio scelto nel modulo (le dichiarazioni sì).
 
 ## Elenco pubblico degli studi (`publicState`)
 
@@ -67,7 +91,7 @@ modulo ("Come compare nell'elenco pubblico degli studi") con una riga di spiegaz
 
 - **Nascosto** (`hidden`): lo studio non compare. È lo stato di ogni **nuova bozza**.
 - **Più avanti** (`later`) e **Già concluso** (`done`): lo studio compare nella scheda con quella parola.
-- Lo studio **attivo** compare sempre come "Turni aperti adesso", qualunque sia il suo stato.
+- Uno studio **aperto** (che accetta prenotazioni) compare sempre come "Turni aperti adesso", qualunque sia il suo stato.
 
 La scheda compare **solo se gli studi pubblici sono almeno due** (l'attivo più almeno uno inserito nell'elenco); gli studi archiviati non
 compaiono mai. Gli studi della configurazione (`study1`, `study2`) che nessuno ha toccato riproducono la scheda di sempre: con lo studio 1
@@ -89,7 +113,7 @@ chiave, un indirizzo o un'intestazione.
 
 ## Obiettivo e avanzamento
 
-Con un obiettivo, in cima all'**Agenda** compare per lo studio attivo "N di M partecipanti", una barra, "ancora prenotati per i prossimi
+Con un obiettivo, in cima all'**Agenda** compare per ogni studio aperto "N di M partecipanti", una barra, "ancora prenotati per i prossimi
 giorni" e "mancano K". Nell'elenco degli studi vedi gli stessi numeri per ognuno.
 
 **"Fatti"** = prenotazioni con stato "Presente" più i «Partecipanti fatti al di fuori del sito» (li imposti nel modulo dello studio o nel piccolo modulo sotto l'avanzamento, con anche «+1»), **comprese quelle che il sito ha già cancellato**: la pulizia automatica (a ogni richiesta, al
@@ -103,7 +127,7 @@ di un database esistente vengono sommati nel lunedì della loro settimana, una s
 
 Uno studio **non si cancella mai**, perché le prenotazioni e i conteggi lo nominano. Si **archivia**: sparisce dalle scelte (non si può
 rendere attivo e non compare nella scheda della pagina iniziale) ma la sua riga, le sue prenotazioni e i suoi conteggi restano, e
-"Ripristina" lo riporta. **Lo studio attivo non si può archiviare**: attiva prima un altro studio.
+"Ripristina" lo riporta. **Uno studio che accetta prenotazioni non si può archiviare**: se è l'unico aperto, apri prima un altro studio; se ce ne sono più d'uno, togli prima le prenotazioni a quello che vuoi archiviare (il messaggio lo dice).
 
 ## Dati e download
 

@@ -12,6 +12,11 @@ server-rendered HTML with a strict Content-Security-Policy (no inline styles, no
 Script web app (optional). Everything specific to the lab is in `site.config.js`. The README (English; `README.it.md` in
 Italian) is the human's manual; this file is yours.
 
+**Self-hosting is a different job.** This file is about Cloudflare Workers. If the human wants the site on his own server (Node
+server in `server/`, SQLite file, SMTP), do not follow the steps below: read `docs/server.md` and `server/env.example`. The same
+hard rules apply: no secret passes through you (`ADMIN_PASSWORD` and `SMTP_PASS` are typed by the human into `.env.server`), no reading of participants'
+data, and no change to `src/`.
+
 ## Which path? (read this first)
 
 **The fast path is the button, and the human does it alone.** The README starts with a "Deploy to Cloudflare" button: it copies the
@@ -132,7 +137,7 @@ wait for the answers) and write the answers in:
 | E-mail where participants' replies and "someone booked" notices go (a lab address, not personal if possible; it is visible in the repository if the repository is public) | `contactEmail` |
 | Time zone | `timeZone` (IANA, e.g. `Europe/Rome`) |
 | Languages offered, the first is the default | `languages` (any of `"es"`, `"en"`, `"it"`) |
-| Language of the admin panel | `adminLanguage` (`"es"` or `"it"`) |
+| Language of the admin panel until the researcher picks one in Settings | `adminLanguage` (`"es"`, `"en"` or `"it"`) |
 | How long the session lasts as told to the participant, and how much calendar time one booking takes (session plus buffer) | `sessionMinutes`, `slotMinutes` (>= `sessionMinutes`, at most 720) |
 | **The start times of a normal day: ask for the exact times, and write only those** | `defaultTimes` (HH:MM, any minutes, at least `slotMinutes` apart, last one ends before midnight) |
 | Minimum notice before a slot can be booked, in hours; and the notice (minutes) when he waives it for a day or opens "available today" | `minNoticeHours` (default 12), `shortNoticeMinutes` (default 20) |

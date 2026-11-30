@@ -4,7 +4,7 @@ import * as D from "./db.js";
 import { prettyDate, prettyDay, addMinutes, addDays, dayMonth, clockLocal, SESSION_MINUTES, shortHold } from "./slots.js";
 import { C, orgFor } from "./config.js";
 import { T } from "./i18n.js";
-import { AT } from "./admin_texts.js";
+import { textsFor } from "./admin_texts.js";
 import { pathFor } from "./paths.js";
 import { ORIGIN_KEY } from "./env.js";
 
@@ -431,14 +431,14 @@ export function tplNoShow(env, b, note = "") {
 }
 // The notice to the researcher is written in the admin language (texts: AT.mail in src/admin_texts.js), dates in its locale.
 // kind: "confirmed" | "cancelled_by_participant".
-export function tplAdmin(env, kind, b) {
+export function tplAdmin(env, kind, b, adminLang = C.adminLanguage) {
   const dm = dayMonth(b.date);
-  const a = AT.mail;
+  const a = textsFor(adminLang).mail;
   const what = kind === "cancelled_by_participant" ? a.noticeCancelled : a.noticeConfirmed;
   // A site with one study does not name a study in the notice.
   // When the studies come from the panel the caller passes studyLabel: the study's own name ("" = name none). Plain text, escaped below.
   const studyN = b.studyLabel !== undefined ? (b.studyLabel ? ` · ${b.studyLabel}` : "") : C.twoStudies ? ` · ${a.study(b.study === "study2")}` : "";
-  const slot = `${prettyDay(b.date, C.adminLanguage)}, ${b.time}–${addMinutes(b.time, SESSION_MINUTES)}`;
+  const slot = `${prettyDay(b.date, adminLang)}, ${b.time}–${addMinutes(b.time, SESSION_MINUTES)}`;
   const panel = `${baseUrl(env)}/admin?day=${b.date}`;
   return {
     subject: `${what}: ${dm} ${b.time}`,
@@ -447,8 +447,8 @@ export function tplAdmin(env, kind, b) {
   };
 }
 // Test e-mail to the administrator, in the admin language.
-export function tplTest(env) {
-  const a = AT.mail;
+export function tplTest(env, adminLang = C.adminLanguage) {
+  const a = textsFor(adminLang).mail;
   return {
     subject: a.testSubject,
     text: `${a.testBody}\n\n${a.testPanel}${baseUrl(env)}/admin`,

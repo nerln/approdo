@@ -17,7 +17,9 @@ export const LANG_REGISTRY = {
   it: { label: "Italiano", locale: "it-IT", og: "it_IT", htmlLang: "it", family: ["it"] },
 };
 export const KNOWN_LANGS = Object.keys(LANG_REGISTRY);
-export const ADMIN_LANGS = ["es", "it"];
+// The languages the admin panel is written in (src/admin_texts.js). The researcher chooses one in the panel (setting "admin_lang");
+// adminLanguage in site.config.js is the one used until they do.
+export const ADMIN_LANGS = ["es", "en", "it"];
 
 const KEYS = new Set([
   "brand", "org", "responsible", "contactEmail", "baseUrl", "timeZone", "languages", "adminLanguage",

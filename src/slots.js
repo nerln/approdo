@@ -54,6 +54,8 @@ export const MIN_NOTICE_HOURS = C.minNoticeHours;
 export const SHORT_NOTICE_MIN = C.shortNoticeMinutes;
 export const SHORT_GRACE_MIN = 5;
 export const DAYS_AHEAD = C.daysAhead;
+// The most days one bulk action of the admin calendar (open or close the chosen days) may name.
+export const BULK_DAYS_MAX = 60;
 // Start times of a newly opened day (any minutes; at least SLOT_MINUTES apart, validated in config.js).
 export const DEFAULT_TIMES = C.defaultTimes;
 

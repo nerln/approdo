@@ -1,7 +1,7 @@
 // Acceso a D1.
 import { randomToken, b64url, hmacHex, scrubErr } from "./util.js";
 import { DEFAULT_TIMES, addDays, TIME_RE, SLOT_MINUTES, hhmmToMin } from "./slots.js";
-import { C, normLang, declarationsFor } from "./config.js";
+import { C, ADMIN_LANGS, normLang, declarationsFor } from "./config.js";
 import { parseStored, serialize, toView, configStudies } from "./studies.js";
 
 const q = (db, sql, ...a) => db.prepare(sql).bind(...a);
@@ -17,6 +17,14 @@ export async function getSetting(db, key) {
 }
 export const setSetting = (db, key, value) =>
   run(db, "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, String(value));
+
+// ---- the language of the admin panel and of what the researcher receives: setting "admin_lang" ----
+// Absent, or holding anything that is not an admin language: the language of site.config.js (adminLanguage), as before the setting existed.
+export async function getAdminLang(db) {
+  const v = await getSetting(db, "admin_lang");
+  return ADMIN_LANGS.includes(v) ? v : C.adminLanguage;
+}
+export const setAdminLang = (db, lang) => setSetting(db, "admin_lang", lang);
 
 export const deleteSetting = (db, key) => run(db, "DELETE FROM settings WHERE key = ?1", key);
 
@@ -68,8 +76,14 @@ export async function getConfirmMode(db) {
 // The studies of the site. While the "studies" table has no valid row (nobody ever saved a study from the panel) they are the ones
 // of site.config.js and the site behaves exactly as it always did (table: false). From the first save on, the table is the source of
 // truth (table: true). A row whose JSON is invalid is ignored: that study is treated as absent.
-// active: the id of the study that takes the bookings: the "active_study" setting when it names a study that is not archived,
-// otherwise the first study that is not archived.
+// active: the id of the study the public page shows by default: the first (by position) of the studies that take bookings.
+// activeIds: the ids of every study that takes bookings, in position order. They come from the "active_studies" setting (a JSON array
+// of ids; ids that are unknown or archived are dropped). While that setting is absent or names no usable study, the set is the one
+// study "active_study" gives: that setting when it names a study that is not archived, otherwise the first study that is not archived.
+export function parseActiveSet(raw) {
+  if (typeof raw !== "string" || raw === "") return [];
+  try { const v = JSON.parse(raw); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
+}
 export async function getRegistry(db) {
   let rows = [];
   try { rows = await all(db, "SELECT id, position, data, updated_at FROM studies ORDER BY position, id"); } catch { rows = []; }
@@ -79,13 +93,48 @@ export async function getRegistry(db) {
     if (d) list.push(toView(r.id, r.position, d, r.updated_at, r.data));
   }
   const stored = await getSetting(db, "active_study");
+  const set = parseActiveSet(await getSetting(db, "active_studies"));
   if (!list.length) {
     // raw: what the first save would write for the study (so an update can compare against it, see updateStudy)
     const studies = configStudies().map((x) => toView(x.id, x.position, x.data, "", serialize(x.data)));
-    return { table: false, studies, active: C.twoStudies && stored === "study2" ? "study2" : "study1" };
+    const one = C.twoStudies && stored === "study2" ? "study2" : "study1";
+    const many = studies.map((x) => x.id).filter((id) => set.includes(id));
+    const activeIds = many.length ? many : [one];
+    return { table: false, studies, active: activeIds[0], activeIds };
   }
   const chosen = list.find((x) => x.id === stored && !x.archived) || list.find((x) => !x.archived) || list[0];
-  return { table: true, studies: list, active: chosen.id };
+  const many = list.filter((x) => !x.archived && set.includes(x.id)).map((x) => x.id);
+  const activeIds = many.length ? many : [chosen.id];
+  return { table: true, studies: list, active: activeIds[0], activeIds };
+}
+// Writes the set of studies that take bookings (the order is the position order of the registry). "active_study" follows the first one,
+// so that the older setting always names a study that is open.
+export async function setActiveStudies(db, reg, ids) {
+  const ordered = reg.studies.map((x) => x.id).filter((id) => ids.includes(id));
+  await setSetting(db, "active_studies", JSON.stringify(ordered));
+  await setSetting(db, "active_study", ordered[0]);
+  return ordered;
+}
+// Changes the open set as a function of the set that is stored NOW: `change(reg)` gets the registry and returns the ids that should be open
+// (or null to do nothing). The write is a compare-and-swap in one batch: it only happens if "active_studies" still holds what was read, so
+// two requests that change the set at the same time cannot lose one change; the one that lost reads again and applies its change to the
+// result of the other. "active_study" is written in the same batch, and only if the swap went through. Returns the ids, or null.
+export async function changeActiveStudies(db, change) {
+  for (let i = 0; i < 6; i++) {
+    const before = await getSetting(db, "active_studies");
+    const reg = await getRegistry(db);
+    const ids = change(reg);
+    if (!ids) return null;
+    const ordered = reg.studies.map((x) => x.id).filter((id) => ids.includes(id));
+    const value = JSON.stringify(ordered);
+    const swap = before === null
+      ? q(db, "INSERT INTO settings (key, value) SELECT 'active_studies', ?1 WHERE NOT EXISTS (SELECT 1 FROM settings WHERE key = 'active_studies')", value)
+      : q(db, "UPDATE settings SET value = ?1 WHERE key = 'active_studies' AND value = ?2", value, before);
+    const first = q(db, "INSERT INTO settings (key, value) SELECT 'active_study', ?1 WHERE (SELECT value FROM settings WHERE key = 'active_studies') = ?2 ON CONFLICT(key) DO UPDATE SET value = excluded.value", ordered[0], value);
+    const res = await db.batch([swap, first]);
+    if (changes(res[0]) > 0) return ordered;
+  }
+  throw new Error("the set of open studies kept changing; try again");
 }
 export async function getActiveStudy(db) {
   return (await getRegistry(db)).active;
@@ -261,6 +310,27 @@ export async function openDay(db, date, times) {
 export async function closeDay(db, date) {
   await run(db, "DELETE FROM day_slots WHERE date = ?1", date);
   await run(db, "DELETE FROM days WHERE date = ?1", date);
+}
+// Bulk versions for the chosen days of the calendar: ONE batch (atomic in D1), whatever the number of days. The dates and times travel
+// as JSON arrays read with json_each, so the statement count and the bound parameters do not grow with them.
+// (openDays above is the query "which days are open between two dates"; these two are the writes.)
+export async function openDaysBulk(db, dates, times) {
+  if (!dates.length) return;
+  await db.batch([
+    q(db, "INSERT OR IGNORE INTO days (date) SELECT value FROM json_each(?1)", JSON.stringify(dates)),
+    q(db, "INSERT OR IGNORE INTO day_slots (date, time) SELECT d.value, t.value FROM json_each(?1) d, json_each(?2) t", JSON.stringify(dates), JSON.stringify(times)),
+  ]);
+}
+// A day with a pending or confirmed booking is never closed, even if the booking appeared after the caller looked: both deletes carry the
+// same guard, and a batch is one transaction, so the two see the same bookings.
+export async function closeDaysBulk(db, dates) {
+  if (!dates.length) return;
+  const guard = "AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.date = DATE_COL AND b.status IN ('pending','confirmed'))";
+  const list = JSON.stringify(dates);
+  await db.batch([
+    q(db, `DELETE FROM day_slots WHERE date IN (SELECT value FROM json_each(?1)) ${guard.replace("DATE_COL", "day_slots.date")}`, list),
+    q(db, `DELETE FROM days WHERE date IN (SELECT value FROM json_each(?1)) ${guard.replace("DATE_COL", "days.date")}`, list),
+  ]);
 }
 export async function addSlot(db, date, time) { await run(db, "INSERT OR IGNORE INTO day_slots (date, time) VALUES (?1, ?2)", date, time); }
 export async function removeSlot(db, date, time) { await run(db, "DELETE FROM day_slots WHERE date = ?1 AND time = ?2", date, time); }

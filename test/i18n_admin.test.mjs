@@ -256,7 +256,7 @@ test("admin: el mes se ve con título, navegación, cabecera lunes a domingo, es
   assert.match(h, /class="legend"/);
   for (const t of ["Cerrado", "5/9 libres", "Completo", "reservas", "anillo", "borde grueso", "atenuado"]) assert.ok(h.includes(t), t);
   // sin scripts ni estilos en línea
-  assert.ok(!/<script/.test(h)); assert.ok(!/ style=| on[a-z]+=/.test(h));
+  assert.ok(!/<script(?![^>]*\ssrc="\/admin\.js")/.test(h), "the only script is /admin.js, a file"); assert.ok(!/ style=| on[a-z]+=/.test(h));
   // otros meses
   const dec = await adminGet(env, s, "?month=2026-12");
   assert.match(dec, /Diciembre de 2026/); assert.match(dec, /c-sel[^>]*href="\/admin\?month=2026-12&amp;day=2026-12-01"|href="\/admin\?month=2026-12&amp;day=2026-12-01"/);

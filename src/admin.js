@@ -2,34 +2,66 @@
 import * as D from "./db.js";
 import { esc, hmacHex, safeEqual, csvCell, EMAIL_RE, emailKey, randomToken } from "./util.js";
 import { signForm, checkForm, makeSession, readSession, sessionCookie, clearCookie, revokeSessions } from "./auth.js";
-import { layout, ADMIN_L, studyPreviewHtml } from "./pages.js";
-import { LIMITS, FIELD, usesConfigNames, newStudyId, isStudyId, studyFromForm, parseOutside, progressOf, draftStudy, resolveTexts, dataOf, nameTaken, isSeededId, autoPublicState, PUBLIC_STATES, CONSENT_FIELDS, CONSENT_LIMITS, CONSENT_FORM, consentMax, consentFromForm } from "./studies.js";
+import { layout, studyPreviewHtml } from "./pages.js";
+import { LIMITS, FIELD, usesConfigNames, newStudyId, isStudyId, studyFromForm, parseOutside, progressOf, stackedParts, draftStudy, resolveTexts, dataOf, nameTaken, isSeededId, autoPublicState, PUBLIC_STATES, CONSENT_FIELDS, CONSENT_LIMITS, CONSENT_FORM, consentMax, consentFromForm } from "./studies.js";
 import { consentDefaults, consentWarnings, consentSheetPage, publicFacts } from "./consent.js";
 import { MAIL_DAY_MAX, MAIL_ADMIN_SKIP, relayOn, sendLogged, sendReminders, tplCancelled, tplNoShow, tplConfirmRequest, tplTest, adminEmail, baseUrl, baseUrlSource, invitation, mailLang } from "./mail.js";
 import { SHORT_PASSWORD_KEY } from "./env.js";
 import { maybeReport } from "./usage.js";
 import { berthSvg, PRODUCT_NAME } from "./product.js";
-import { C, LANGS, LANG_REGISTRY, normLang } from "./config.js";
-import { AT } from "./admin_texts.js";
+import { C, LANGS, LANG_REGISTRY, ADMIN_LANGS, normLang } from "./config.js";
+import { textsFor } from "./admin_texts.js";
 import {
   addDays, weekday, weekToOpen, prettyDay as prettyDayL, prettyMonth as prettyMonthL, isRealDate, TIME_RE, parseTimes, addMinutes, localToMinutes, slotStarted,
   stampLocal, clockLocal, dayMonth, DAYS_AHEAD, SLOT_MINUTES, SESSION_MINUTES, MIN_NOTICE_HOURS,
-  FLEX_NOTICE_MIN, FLEX_DEFAULT_UNTIL, SHORT_NOTICE_MIN, flexStarts, hhmmToMin, minToHhmm, inBreak, breakMinutes,
+  FLEX_NOTICE_MIN, FLEX_DEFAULT_UNTIL, BULK_DAYS_MAX, SHORT_NOTICE_MIN, flexStarts, hhmmToMin, minToHhmm, inBreak, breakMinutes,
 } from "./slots.js";
 
-// The admin panel is written in one language (C.adminLanguage); every visible word comes from src/admin_texts.js.
+// The sections of the panel, chosen with ?s= ("all" shows every one of them on one page). Every form carries the section it is in.
+const SECTIONS = ["agenda", "studies", "contacts", "data", "settings"];
+export const sectionOf = (v) => (v === "all" || SECTIONS.includes(v) ? v : "agenda");
+// Mes y día que se ven, a partir de ?month= y ?day= (valores no válidos se ignoran).
+export function viewOf(qs, today) {
+  const okMonth = (m) => /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(m || "");
+  let day = qs.get("day");
+  let month = qs.get("month");
+  if (!(isRealDate(day || "") && okMonth((day || "").slice(0, 7)))) day = null;
+  if (!okMonth(month)) month = null;
+  if (day) month = day.slice(0, 7);
+  else if (!month) month = today.slice(0, 7);
+  if (!day) day = today.slice(0, 7) === month ? today : `${month}-01`;
+  return { month, day };
+}
+// The admin panel is written in one language PER REQUEST: handleAdmin picks the text set and builds (once per language, cached) the
+// panel for it. Nothing here is a module-level "current language": Workers interleave requests across awaits, so a mutable
+// variable would leak one request's language into another. Every visible word comes from src/admin_texts.js.
+// The body of build() is deliberately not re-indented: that would change the whitespace inside the multi-line HTML templates.
+const PANELS = new Map();
+const panelFor = (lang) => { let p = PANELS.get(lang); if (!p) PANELS.set(lang, (p = build(textsFor(lang), lang))); return p; };
+export const makeAdmin = panelFor;
+// The language of a request: the one the researcher chose in the Settings section (setting "admin_lang", read once the session is
+// valid), else the one of site.config.js. A visitor without a session gets the configured language and no database read for it.
+// Whatever is local to the request stays in this function: the panel that serves it is picked here and nothing is remembered.
+export async function handleAdmin(request, env, c) {
+  const session = env.ADMIN_PASSWORD ? await readSession(c.db, env, request, c.nowMs) : null;
+  const lang = session ? await D.getAdminLang(c.db) : C.adminLanguage;
+  return panelFor(lang).handleAdmin(request, env, c, { session });
+}
+
+function build(AT, ADMIN_LANG) {
 const LANG_NAME = AT.langName;
-const ADMIN_LANG = C.adminLanguage;
 const STATUS = AT.status;
 const FLASH = AT.flash;
-const ERR = new Set(["has-bookings", "bad-times", "slot-booked", "bad-date", "denied", "no-relay", "already-open", "not-started", "gone", "state", "past-day", "bad-flex", "bad-break", "slot-near", "study-name", "study-target", "study-reqs", "study-gone", "study-archive-active", "consent-perms", "study-name-dup", "study-changed", "study-outside-bad"]);
+const ERR = new Set(["has-bookings", "bad-times", "slot-booked", "bad-date", "denied", "no-relay", "already-open", "not-started", "gone", "state", "past-day", "bad-flex", "bad-break", "slot-near", "study-name", "study-target", "study-reqs", "study-gone", "study-archive-active", "study-archive-open", "study-last-active", "consent-perms", "study-name-dup", "study-changed", "study-outside-bad", "days-none", "days-too-many"]);
 // Messages that carry data in the URL (name a, address x, error e, counts n, f, w). Always escaped when drawn.
 const DYN = AT.dyn;
 const EXPIRED = AT.expired;
 // Dates are written in the locale of the admin language.
 const prettyDay = (d) => prettyDayL(d, ADMIN_LANG);
 const prettyMonth = (m) => prettyMonthL(m, ADMIN_LANG);
-const page = (env, body, title = AT.title) => layout(env, ADMIN_L, { title, path: "/admin", noindex: true, body, admin: true, css: ["/admin.css"] });
+// The page language of the panel is the language of THIS panel (pages.js ADMIN_L is the configured one and would ignore the request).
+const ADMIN_L = { lang: ADMIN_LANG, explicit: false };
+const page = (env, body, title = AT.title, scripts = []) => layout(env, ADMIN_L, { title, path: "/admin", noindex: true, body, admin: true, css: ["/admin.css"], scripts });
 // The word-mark of the product: the berth glyph and "approdo." (the lab's own name sits beside it, never replaced by it).
 const wordmark = (href = "/admin") => `<a class="brand" href="${esc(href)}" aria-label="${esc(PRODUCT_NAME)}">${berthSvg("brand-mark")}<span>${esc(PRODUCT_NAME.toLowerCase())}<span class="brand-dot">.</span></span></a>`;
 // A short page without the sidebar (login, errors): the word-mark, then the content in a card.
@@ -52,13 +84,13 @@ function loginPage(env, token, msg) {
 <p><button type="submit" class="big">${esc(AT.login.enter)}</button></p></form>`);
 }
 
-export async function handleAdmin(request, env, c) {
+async function handleAdmin(request, env, c, known) {
   const { db, nowMs } = c;
   const path = new URL(request.url).pathname.replace(/\/+$/, "");
   // No password, or one shorter than minAdminPasswordLength (requestEnv removed it): the panel stays closed, and says why.
   if (!env.ADMIN_PASSWORD) return html(plainPage(env, `<h1>${esc(AT.login.disabledTitle)}</h1><p>${esc(env[SHORT_PASSWORD_KEY] ? AT.login.tooShortText(C.minAdminPasswordLength) : AT.login.disabledText)}</p>`), 503);
 
-  const session = await readSession(db, env, request, nowMs);
+  const session = known ? known.session : await readSession(db, env, request, nowMs);
 
   if (path === "/admin/login" && request.method === "POST") {
     const f = await formOf(request);
@@ -101,7 +133,7 @@ export async function handleAdmin(request, env, c) {
     const head = AT.csv.bookingsHead;
     // The column "study": 1 or 2 while the studies are the ones of the configuration, the study's own name once they come from the panel.
     const reg = await D.getRegistry(db);
-    const legacy = !reg.table || usesConfigNames(reg);
+    const legacy = !reg.table || usesConfigNames(reg, ADMIN_LANG);
     const studyCell = (id) => (legacy ? (id === "study2" ? "2" : "1") : (reg.studies.find((x) => x.id === id) || { name: id }).name);
     const line = (r) => [r.name, r.email, studyCell(r.study), r.date, r.time, STATUS[r.status] || r.status, normLang(r.lang), r.reminded ? AT.yes : AT.no, r.verified_at ? AT.yes : AT.no].map(csvCell).join(",");
     const body = "﻿" + head + "\r\n" + rows.map(line).join("\r\n") + "\r\n";
@@ -133,7 +165,7 @@ export async function handleAdmin(request, env, c) {
     const study = qs.get("study"), lang = qs.get("lang");
     const view = isStudyId(study) ? (await D.getRegistry(db)).studies.find((x) => x.id === study) : null;
     if (!view || !LANGS.includes(lang)) return html(plainPage(env, `<h1>${esc(AT.notFound)}</h1>`), 404);
-    return html(consentSheetPage(lang, view, `/admin?s=studies&st=${view.id}&c=consent#consent-edit`, c.today));
+    return html(consentSheetPage(lang, view, `/admin?s=studies&st=${view.id}&c=consent#consent-edit`, c.today, ADMIN_LANG));
   }
 
   if (request.method === "POST") {
@@ -205,16 +237,35 @@ async function doAction(env, c, action, f, session) {
     await D.setSetting(db, "confirm_mode", arg);
     return back(`confirm-${arg}`);
   }
+  if (verb === "admin-lang") {
+    if (!ADMIN_LANGS.includes(arg)) return back("denied");
+    await D.setAdminLang(db, arg);
+    return back("admin-lang");
+  }
   if (verb === "study") {
     // Make a study the active one. While the studies are the ones of the configuration that is study1 or study2 (and only with
     // twoStudies); once they come from the panel it is any study that is not archived.
     const reg = await D.getRegistry(db);
     if (reg.table ? !isStudyId(arg) || !reg.studies.some((x) => x.id === arg && !x.archived) : !C.twoStudies || (arg !== "study1" && arg !== "study2")) return back("denied");
-    await D.setSetting(db, "active_study", arg);
+    await D.setActiveStudies(db, reg, [arg]);
     return back("study", "", reg.table ? `&st=${arg}` : "");
   }
+  if (verb === "study-open" || verb === "study-close") {
+    // Let a study take bookings (or stop it) without touching the others; at least one study always stays open.
+    const reg = await D.getRegistry(db);
+    if (reg.table ? !isStudyId(arg) || !reg.studies.some((x) => x.id === arg && !x.archived) : !C.twoStudies || (arg !== "study1" && arg !== "study2")) return back("denied");
+    const st = reg.table ? `&st=${arg}` : "";
+    const done = await D.changeActiveStudies(db, (r) => {
+      const next = new Set(r.activeIds);
+      if (verb === "study-open") next.add(arg);
+      else next.delete(arg);
+      return next.size ? [...next] : null; // at least one study always stays open
+    });
+    if (!done) return back("study-last-active", "", st);
+    return back(verb === "study-open" ? "study-opened" : "study-closed", "", st);
+  }
   if (verb === "consent-save") return consentAction(env, c, session, arg, f, nowIso, back, hasS ? sec : "studies");
-  if (verb === "study-save" || verb === "study-save-activate" || verb === "study-new" || verb === "study-archive" || verb === "study-restore" || verb === "study-outside" || verb === "study-outside-plus") return studyAction(env, c, session, verb, arg, f, nowIso, back, hasS ? sec : "studies");
+  if (verb === "study-save" || verb === "study-save-activate" || verb === "study-save-open" || verb === "study-new" || verb === "study-archive" || verb === "study-restore" || verb === "study-outside" || verb === "study-outside-plus") return studyAction(env, c, session, verb, arg, f, nowIso, back, hasS ? sec : "studies");
   if (verb === "day" || verb === "open" || verb === "close") {
     if (!isRealDate(arg) || arg < today || arg > horizon) return back("bad-date");
     const isOpen = (await D.openDays(db, arg, arg)).length > 0;
@@ -227,6 +278,33 @@ async function doAction(env, c, action, f, session) {
     if ((await liveOn(arg)).length) return back("has-bookings", arg);
     await D.closeDay(db, arg);
     return back("closed", arg);
+  }
+  if (verb === "days-open" || verb === "days-close") {
+    // The chosen days of the calendar (a repeated field "d"), all in one request. Every date is checked as in the single-day verbs;
+    // one that is not valid refuses the whole request, so nothing is done halfway. The writes are one batch (src/db.js).
+    const dates = [...new Set(f.getAll("d").map(String))].sort();
+    if (!dates.length) return back("days-none");
+    if (dates.length > BULK_DAYS_MAX) return back("days-too-many");
+    if (dates.some((d) => !isRealDate(d) || d < today || d > horizon)) return back("bad-date");
+    const last = dates[dates.length - 1];
+    const openSet = new Set(await D.openDays(db, dates[0], last));
+    if (verb === "days-open") {
+      const todo = dates.filter((d) => !openSet.has(d));
+      await D.openDaysBulk(db, todo, await D.getDefaultTimes(db));
+      return back("days-open", "", qp({ n: todo.length, w: dates.length - todo.length }));
+    }
+    // A day with a pending or confirmed booking is skipped (the same refusal as the single-day verb) and reported by its date.
+    const live = new Set((await D.bookingsBetween(db, dates[0], last)).filter((x) => x.status === "pending" || x.status === "confirmed").map((x) => x.date));
+    const todo = dates.filter((d) => openSet.has(d) && !live.has(d));
+    await D.closeDaysBulk(db, todo);
+    // The count comes from what the batch really did: a booking that arrived after the read above makes the database keep that day open,
+    // so the days of "todo" that are still open are reported as skipped, not as closed.
+    const stillOpen = todo.length ? new Set(await D.openDays(db, dates[0], last)) : new Set();
+    const kept = todo.filter((d) => stillOpen.has(d));
+    const closed = todo.length - kept.length;
+    const skipped = dates.filter((d) => live.has(d) || kept.includes(d));
+    const names = skipped.slice(0, 15).map(dayMonth).join(", ") + (skipped.length > 15 ? ", ..." : "");
+    return back("days-close", "", qp({ n: closed, f: skipped.length, w: dates.length - closed - skipped.length, e: names }));
   }
   if (verb === "week" || verb === "weeks") {
     // Lunes a viernes de la semana del día indicado (y de las siguientes, con "weeks"), con las horas por defecto.
@@ -343,7 +421,7 @@ async function doAction(env, c, action, f, session) {
   if (verb === "testmail") {
     if (!relayOn(env)) return back("no-relay");
     const to = adminEmail(env);
-    const res = await sendLogged(env, c, "test", "test", { to, ...tplTest(env) });
+    const res = await sendLogged(env, c, "test", "test", { to, ...tplTest(env, ADMIN_LANG) });
     return res.ok ? back("testmail", "", qp({ x: to })) : back("testmail-fail", "", qp({ e: res.error }));
   }
   if (verb === "invite") {
@@ -443,14 +521,18 @@ async function studyAction(env, c, session, verb, arg, f, nowIso, back, sec) {
   // Every write below compares the stored JSON with the one this request read (cur0.raw): if somebody changed it in the meantime
   // nothing is written. A save answers with its own form, filled with what was typed; the other actions redirect with a message.
   const lost = async () => ((await D.studyExists(db, arg)) ? null : back("study-gone"));
-  if (verb === "study-save" || verb === "study-save-activate") {
+  if (verb === "study-save" || verb === "study-save-activate" || verb === "study-save-open") {
     const r = studyFromForm(f, cur0, reg0);
     if (r.error) { const x = studyRefusal(r); return refusedPage(env, c, session, { kind: "study", id: arg, f, ...x }, sec); }
     await ensureTable(db);
     if (!(await D.updateStudy(db, arg, r.data, nowIso, cur0.raw))) return (await lost()) || refusedPage(env, c, session, { kind: "study", id: arg, f, errors: {}, alert: AT.refuse.changed }, sec);
     if (verb === "study-save-activate" && !cur0.archived) {
-      await D.setSetting(db, "active_study", arg);
+      await D.setActiveStudies(db, await D.getRegistry(db), [arg]);
       return back("study-saved-active", "", `${st}#studies-edit`);
+    }
+    if (verb === "study-save-open" && !cur0.archived) {
+      await D.changeActiveStudies(db, (r) => [...r.activeIds, arg]);
+      return back("study-saved-open", "", `${st}#studies-edit`);
     }
     return back("study-saved", "", `${st}#studies-edit`);
   }
@@ -471,7 +553,7 @@ async function studyAction(env, c, session, verb, arg, f, nowIso, back, sec) {
     return back("study-outside", "", `${keep}${to.hash}`);
   }
   if (verb === "study-archive") {
-    if (arg === reg0.active) return back("study-archive-active", "", st);
+    if (reg0.activeIds.includes(arg)) return back(reg0.activeIds.length > 1 ? "study-archive-open" : "study-archive-active", "", st);
     await ensureTable(db);
     if (!(await D.updateStudy(db, arg, dataOf(cur0, { archived: true }), nowIso, cur0.raw))) return (await lost()) || back("study-changed", "", st);
     return back("study-archived", "", st);
@@ -576,9 +658,6 @@ ${res}
 }
 
 // ---- vista ------------------------------------------------------------------
-// The sections of the panel, chosen with ?s= ("all" shows every one of them on one page). Every form carries the section it is in.
-const SECTIONS = ["agenda", "studies", "contacts", "data", "settings"];
-export const sectionOf = (v) => (v === "all" || SECTIONS.includes(v) ? v : "agenda");
 const sq = (sec) => (sec && sec !== "agenda" ? `&s=${sec}` : "");
 const hid = (csrf, view) => `<input type="hidden" name="csrf" value="${esc(csrf)}"><input type="hidden" name="day" value="${esc(view.day)}">${view.s && view.s !== "agenda" ? `<input type="hidden" name="s" value="${esc(view.s)}">` : ""}`;
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -607,18 +686,6 @@ function mailLine(rows) {
   return parts.length ? `<div class="mail">${esc(AT.mailLog(parts.join(" · ")))}</div>` : "";
 }
 
-// Mes y día que se ven, a partir de ?month= y ?day= (valores no válidos se ignoran).
-export function viewOf(qs, today) {
-  const okMonth = (m) => /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(m || "");
-  let day = qs.get("day");
-  let month = qs.get("month");
-  if (!(isRealDate(day || "") && okMonth((day || "").slice(0, 7)))) day = null;
-  if (!okMonth(month)) month = null;
-  if (day) month = day.slice(0, 7);
-  else if (!month) month = today.slice(0, 7);
-  if (!day) day = today.slice(0, 7) === month ? today : `${month}-01`;
-  return { month, day };
-}
 const monthShift = (month, n) => {
   const [y, m] = month.split("-").map(Number);
   const t = y * 12 + (m - 1) + n;
@@ -675,13 +742,14 @@ ${banner}${msg ? `<p class="${isErr ? "error" : "flash"}" role="${extra.refused 
 ${parts.join("\n")}
 </main>
 <footer class="admin-footer"><span>${esc(PRODUCT_NAME)} <span aria-hidden="true">/</span> ${esc(C.brand)}</span><span>${esc(C.timeZone)}</span></footer></div></div>`;
-  return page(env, body);
+  // /admin.js only improves the calendar (shift-click, live count): it is sent with the pages that have the calendar.
+  return page(env, body, AT.title, want("agenda") ? ["/admin.js"] : []);
 }
 
 // The study of a booking, named in the day panel: by its own name when the studies come from the panel (only if there are several),
 // "Estudio 1" / "Estudio 2" while they are the ones of the configuration (only with twoStudies).
 const studyTagOf = (reg) => (b) => {
-  if (reg.table && !usesConfigNames(reg)) return reg.studies.length > 1 ? `${esc((reg.studies.find((y) => y.id === b.study) || { name: b.study }).name)} · ` : "";
+  if (reg.table && !usesConfigNames(reg, ADMIN_LANG)) return reg.studies.length > 1 ? `${esc((reg.studies.find((y) => y.id === b.study) || { name: b.study }).name)} · ` : "";
   return C.twoStudies ? `${esc(AT.day.study(b.study === "study2"))} · ` : "";
 };
 
@@ -707,7 +775,7 @@ ${outsideForm(v, p, ctx)}`;
 }
 
 // ---- section: agenda ---------------------------------------------------------------------------------------------
-async function agendaSection({ env, c, view, csrf, relay }) {
+async function agendaSection({ env, c, qs, view, csrf, relay }) {
   const { db, today } = c;
   const href = hrefOf;
   const horizon = addDays(today, DAYS_AHEAD);
@@ -743,20 +811,24 @@ async function agendaSection({ env, c, view, csrf, relay }) {
 
   const reg = await D.getRegistry(db);
   const studyTag = studyTagOf(reg);
-  // The progress of the active study, above today, when it has a target (only studies saved from the panel have one).
-  const active = reg.studies.find((y) => y.id === reg.active);
-  const prog = active && active.target
-    ? `<div class="overview-block recruitment o-prog"><h3 id="prog-title">${esc(AT.progress.title)}: ${esc(active.name)}</h3>${progressHtml(active, (await D.studyCounts(db, today)).get(active.id), { csrf, view, at: "ag", table: reg.table })}<p class="note">${esc(AT.progress.note)}</p></div>`
-    : "";
+  // The studies that take bookings, in position order; with several, the figures and the timeline name the study.
+  const actives = reg.activeIds.map((id) => reg.studies.find((y) => y.id === id)).filter(Boolean);
+  const manyOpen = actives.length > 1;
+  const studyName = (id) => (reg.studies.find((y) => y.id === id) || { name: id }).name;
+  const nowIso = c.now.toISOString();
   // ---- hoy y mañana ----
   const nowList = (await D.bookingsBetween(db, today, tomorrow)).filter((b) => b.status !== "cancelled");
+  // One day of the timeline: a line with the day, then one row per session (time, who, status tag, the actions); a day with no
+  // session is one quiet line.
   const nowSection = (day, label) => {
     const list = nowList.filter((b) => b.date === day);
-    const head = `<h3>${label}: ${esc(prettyDay(day))} <span class="count">${list.length ? `${list.length} ${esc(AT.resBook(list.length))}` : esc(AT.now.noBookings)}</span></h3>`;
-    const links = [`<a class="lnk" href="${esc(href(day.slice(0, 7), day))}">${esc(AT.now.openDay)}</a>`];
+    const open = `<a class="lnk" href="${esc(href(day.slice(0, 7), day))}">${esc(AT.now.openDay)}</a>`;
+    const title = `<strong>${esc(label)}</strong> ${esc(prettyDay(day))}`;
+    if (!list.length) return `<div class="tl-day tl-quiet"><p>${title} <span class="count">${esc(AT.now.noBookings)}</span> · ${open}</p></div>`;
+    const links = [open];
     if (list.length >= 2) links.push(writeAll(list, dayMonth(day)));
-    const rows = list.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong> <span class="tag t-${esc(b.status)}">${esc(STATUS_LABEL[b.status] || b.status)}</span><div class="mail"><span class="addr">${esc(b.email)}</span> · ${writeLink(b)}</div></li>`).join("");
-    return `${head}${rows ? `<ul class="now-list">${rows}</ul>` : ""}<p class="btnrow">${links.join(" ")}</p>`;
+    const rows = list.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong>${manyOpen ? ` <span class="count">${esc(studyName(b.study))}</span>` : ""} <span class="tag t-${esc(b.status)}">${esc(STATUS_LABEL[b.status] || b.status)}</span><div class="mail"><span class="addr">${esc(b.email)}</span> · ${writeLink(b)}</div></li>`).join("");
+    return `<div class="tl-day"><p class="tl-head">${title} <span class="count">${list.length} ${esc(AT.resBook(list.length))}</span></p><ul class="now-list">${rows}</ul><p class="btnrow">${links.join(" ")}</p></div>`;
   };
   // "Disponible hoy": formulario propio (el bloque está fuera de los demás formularios).
   const flex = await D.getFlex(db, today);
@@ -775,16 +847,75 @@ async function agendaSection({ env, c, view, csrf, relay }) {
 ${flex ? "" : `<p class="note">${esc(AT.now.flexNote)}</p>`}</form>`;
   // Where the researcher looks every day: the break, when there is one, with the way to change it.
   // Shown also when no break is set: so the option is in plain sight.
-  const breakLine = `<div class="overview-block overview-wide"><p class="note">${esc(brk0 ? AT.now.breakLine(brk0.from, brk0.until) : AT.now.breakNone)} <a class="lnk" href="/admin?s=settings">${esc(brk0 ? AT.now.breakLink : AT.now.breakAdd)}</a></p></div>`;
+  const breakLine = `<p class="note">${esc(brk0 ? AT.now.breakLine(brk0.from, brk0.until) : AT.now.breakNone)} <a class="lnk" href="/admin?s=settings">${esc(brk0 ? AT.now.breakLink : AT.now.breakAdd)}</a></p>`;
+
+  // ---- the overview: four figures, what needs attention, one timeline, the progress, the secondary controls ----
+  const OV = AT.overview;
+  const weekEnd = addDays(today, 6);
+  const takenWeek = await D.takenSlots(db, today, weekEnd);
+  const openWeek = new Set(await D.openDays(db, today, weekEnd));
+  const nowMin = hhmmToMin(c.nowTime);
+  const freeSlots = (await D.slotsBetween(db, today, weekEnd)).filter((s) => openWeek.has(s.date) && !inBrk(s.time) && (s.date > today || hhmmToMin(s.time) > nowMin) && !takenWeek.has(`${s.date}T${s.time}`)).length;
+  const sessionsOf = (day) => nowList.filter((b) => b.date === day);
+  const todayList = sessionsOf(today);
+  const nextToday = todayList.find((b) => (b.status === "pending" || b.status === "confirmed") && b.time > c.nowTime);
+  const allCounts = await D.studyCounts(db, today);
+  const progs = actives.map((y) => ({ y, prog: progressOf(y, allCounts.get(y.id)) }));
+  const kpi = (n, label, sub) => `<li class="kpi"><span class="kpi-n">${esc(String(n))}</span><span class="kpi-l">${esc(label)}</span><span class="kpi-s">${esc(sub)}</span></li>`;
+  const kpis = `<ul class="kpis">${[
+    kpi(todayList.length, OV.kpiToday, !todayList.length ? OV.kpiNone : nextToday ? OV.kpiNext(nextToday.time) : OV.kpiNoNext),
+    kpi(sessionsOf(tomorrow).length, OV.kpiTomorrow, sessionsOf(tomorrow).length ? prettyDay(tomorrow) : OV.kpiNone),
+    ...progs.map(({ y, prog }) => kpi(prog.target ? `${prog.done}/${prog.target}` : prog.done, manyOpen ? `${OV.kpiDone} · ${y.name}` : OV.kpiDone, prog.target ? OV.kpiOfTarget(prog.target) : OV.kpiNoTarget)),
+    kpi(freeSlots, OV.kpiSlots, OV.kpiSlotsSub),
+  ].join("")}</ul>`;
+
+  // Needs attention: only counts and links, no names.
+  const EXPIRY_SOON_MIN = 30;
+  const soonIso = new Date(c.now.getTime() + EXPIRY_SOON_MIN * 60000).toISOString();
+  const expiring = (await D.bookingsBetween(db, today, horizon)).filter((b) => b.status === "pending" && b.expires_at && b.expires_at >= nowIso && b.expires_at <= soonIso);
+  const unmarkedRows = (await D.weeklyCounts(db, today, c.nowTime)).filter((r) => r.kind === "unmarked" && r.n > 0);
+  const unmarkedN = unmarkedRows.reduce((t, r) => t + r.n, 0);
+  const unmarkedWeek = unmarkedRows.map((r) => r.week).sort()[0];
+  const look = (h) => ` <a class="lnk" href="${esc(h)}">${esc(OV.look)}</a>`;
+  const attention = [
+    expiring.length ? `<li>${esc(OV.expiring(expiring.length, EXPIRY_SOON_MIN))}${look(href(expiring[0].date.slice(0, 7), expiring[0].date))}</li>` : "",
+    unmarkedN ? `<li>${esc(OV.unmarked(unmarkedN))}${look(href(unmarkedWeek.slice(0, 7), unmarkedWeek))}</li>` : "",
+    !freeSlots ? `<li>${esc(OV.noSlots)}${look(href(today.slice(0, 7)))}</li>` : "",
+  ].join("");
+  const attentionBlock = attention ? `<div class="overview-block o-attn"><h3>${esc(OV.attentionTitle)}</h3><ul class="attn">${attention}</ul></div>` : "";
+
+  const timeline = `<div class="overview-block o-time"><h3>${esc(AT.now.title)}</h3>${nowSection(today, AT.now.today)}${nowSection(tomorrow, AT.now.tomorrow)}</div>`;
+
+  // Progress of each active study: ONE stacked bar each (an SVG: the Content-Security-Policy forbids style attributes) and its legend.
+  const progressOne = ({ y: active, prog }) => {
+    const sp = stackedParts(prog);
+    const items = [["site", OV.legendSite, sp ? sp.site : prog.site], ["outside", OV.legendOutside, sp ? sp.outside : prog.outside], ["booked", OV.legendBooked, sp ? sp.booked : prog.upcoming]];
+    if (sp) items.push(["missing", OV.legendMissing, sp.missing]);
+    const legend = `<ul class="stk-legend">${items.map(([k, label, n]) => `<li><i class="stk-sw sw-${k}" aria-hidden="true"></i><span>${esc(label)}</span> <strong>${n}</strong></li>`).join("")}</ul>`;
+    let bar = "";
+    if (sp && sp.total > 0) {
+      let x = 0;
+      const rects = items.filter(([, , n]) => n > 0).map(([k, , n]) => { const w = Math.round((n * 10000) / sp.total) / 100; const r = `<rect class="sw-${k}" x="${x}" y="0" width="${w}" height="1"/>`; x = Math.round((x + w) * 100) / 100; return r; }).join("");
+      const said = items.map(([, label, n]) => `${label}: ${n}`).join(", ");
+      bar = `<svg class="stack" viewBox="0 0 100 1" preserveAspectRatio="none" role="img" aria-label="${esc(`${AT.progress.barLabel(active.name)}. ${said}`)}">${rects}</svg>`;
+    }
+    const head = prog.target ? AT.progress.of(prog.done, prog.target) : AT.studies.doneNoTarget(prog.done, prog.upcoming);
+    return `<div class="overview-block recruitment o-prog"><h3${manyOpen ? "" : ' id="prog-title"'}>${esc(AT.progress.title)}: ${esc(active.name)}</h3><p class="prog-line${prog.target ? "" : " prog-plain"}"><strong>${esc(head)}</strong>${prog.target && !prog.remaining ? ` <span class="count">${esc(AT.progress.reached)}</span>` : ""}</p>${bar}${legend}${outsideForm(active, prog, { csrf, view, at: "ag", table: reg.table })}<p class="note">${esc(AT.progress.note)}</p></div>`;
+  };
+  const progressBlock = progs.map(progressOne).join("");
+
+  const more = `<details class="overview-block o-more"><summary>${esc(OV.more)}${flex ? ` <span class="count">· ${esc(OV.flexOn(flex.from, flex.until))}</span>` : ""}</summary>${flexForm}${breakLine}</details>`;
   const nowBlock = `<section class="overview" aria-labelledby="now-title"><h2 id="now-title">${esc(AT.now.title)}</h2>
-<div class="overview-block">${nowSection(today, AT.now.today)}</div><div class="overview-block">${nowSection(tomorrow, AT.now.tomorrow)}</div>
-${prog}${breakLine}<div class="overview-block overview-wide">${flexForm}</div></section>`;
+${kpis}${attentionBlock}${timeline}${progressBlock}${more}</section>`;
 
   // ---- calendario del mes ----
   const offset = (weekday(first) + 6) % 7;
   const nDays = Number(last.slice(8));
   let rowsHtml = "";
   let cells = [];
+  // Weekdays ticked with the pattern form (?wd=, a GET so it works without JavaScript): those days arrive already checked.
+  const pickWd = new Set(qs.getAll("wd").map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6));
+  let nTicked = 0;
   for (let k = 0; k < offset; k++) cells.push('<td class="blank"></td>');
   for (let dn = 1; dn <= nDays; dn++) {
     const d = `${view.month}-${String(dn).padStart(2, "0")}`;
@@ -796,7 +927,14 @@ ${prog}${breakLine}<div class="overview-block overview-wide">${flexForm}</div></
     const st = x.kind === "open" ? `<span class="lg">${esc(stateText(x))}</span><span class="sh">${esc(stShort)}</span>` : esc(stateText(x));
     const dayName = WEEKDAYS[(wd + 6) % 7][1];
     const label = `${prettyDay(d).toLowerCase().includes(dayName.toLowerCase()) ? prettyDay(d) : `${dayName} ${prettyDay(d)}`}${d === today ? AT.cal.today : ""}${d < today ? AT.cal.past : ""}, ${stateText(x)}${x.live ? `, ${x.live} ${AT.resBook(x.live)}` : ""}${d === view.day ? AT.cal.selected : ""}`;
-    cells.push(`<td><a class="${cls}" href="${esc(href(view.month, d))}" aria-label="${esc(label)}"${d === today ? ' aria-current="date"' : ""}><span class="dn">${dn}</span><span class="stt">${st}</span>${bk}</a></td>`);
+    // Every day that can still be opened or closed has a real checkbox (name "d") under it; the cell itself stays the link to the day panel.
+    const pickable = d >= today && d <= horizon;
+    const ticked = pickable && pickWd.has(wd);
+    if (ticked) nTicked++;
+    const pick = pickable
+      ? `<label class="pick" for="pick-${d}"><input type="checkbox" id="pick-${d}" name="d" value="${d}"${ticked ? " checked" : ""}><span class="pk-t">${esc(AT.cal.pick)}</span><span class="sr-only"> ${esc(prettyDay(d))}</span></label>`
+      : '<span class="pick pick-off" aria-hidden="true"></span>';
+    cells.push(`<td><div class="cw"><a class="${cls}" href="${esc(href(view.month, d))}" aria-label="${esc(label)}"${d === today ? ' aria-current="date"' : ""}><span class="dn">${dn}</span><span class="stt">${st}</span>${bk}</a>${pick}</div></td>`);
     if (cells.length === 7) { rowsHtml += `<tr>${cells.join("")}</tr>`; cells = []; }
   }
   if (cells.length) { while (cells.length < 7) cells.push('<td class="blank"></td>'); rowsHtml += `<tr>${cells.join("")}</tr>`; }
@@ -805,7 +943,17 @@ ${prog}${breakLine}<div class="overview-block overview-wide">${flexForm}</div></
   const cal = `<section class="surface" aria-labelledby="cal-title">
 <div class="cal-head"><h2 id="cal-title">${esc(cap(prettyMonth(view.month)))}</h2>
 <nav class="cal-nav" aria-label="${esc(AT.cal.changeMonth)}"><a class="btn-link" href="${esc(href(prev))}" aria-label="${esc(AT.cal.prevAria)}">&larr; ${esc(AT.cal.prev)}</a><a class="btn-link" href="/admin">${esc(AT.cal.todayLink)}</a><a class="btn-link" href="${esc(href(next))}" aria-label="${esc(AT.cal.nextAria)}">${esc(AT.cal.next)} &rarr;</a></nav></div>
+<details class="pattern"${pickWd.size ? " open" : ""}><summary>${esc(AT.cal.bulk.patternSummary)}</summary>
+<form method="get" action="/admin" class="pattern-form"><input type="hidden" name="month" value="${esc(view.month)}"><input type="hidden" name="day" value="${esc(view.day)}">${view.s && view.s !== "agenda" ? `<input type="hidden" name="s" value="${esc(view.s)}">` : ""}
+<p class="note">${esc(AT.cal.bulk.patternHelp)}</p>
+<div class="wd-row">${WEEKDAYS.map(([a, fl], k) => `<label class="wd" for="wd-${k}"><input type="checkbox" id="wd-${k}" name="wd" value="${(k + 1) % 7}"${pickWd.has((k + 1) % 7) ? " checked" : ""}><span title="${esc(fl)}">${esc(a)}</span></label>`).join("")}</div>
+<p class="btnrow"><button type="submit" class="plain">${esc(AT.cal.bulk.patternBtn)}</button>${pickWd.size ? ` <a class="lnk" href="${esc(href(view.month, view.day))}">${esc(AT.cal.bulk.clear)}</a>` : ""}</p></form></details>
+<form method="post" action="/admin/do" class="cal-form" id="cal-form" data-none="${esc(AT.cal.bulk.none)}" data-one="${esc(AT.cal.bulk.one)}" data-many="${esc(AT.cal.bulk.many)}">${hid(csrf, view)}
 <table class="cal"><thead><tr>${WEEKDAYS.map(([a, f], k) => `<th scope="col"${k === 6 ? ' class="h-sun"' : k === 5 ? ' class="h-sat"' : ""}><abbr title="${esc(f)}">${esc(a)}</abbr></th>`).join("")}</tr></thead><tbody>${rowsHtml}</tbody></table>
+<div class="bulk-bar" role="group" aria-labelledby="bulk-title"><p class="bulk-title" id="bulk-title">${esc(AT.cal.bulk.title)}</p>
+<p class="bulk-count" id="bulk-count" role="status">${esc(nTicked === 0 ? AT.cal.bulk.none : nTicked === 1 ? AT.cal.bulk.one : AT.cal.bulk.many.replace("{n}", String(nTicked)))}</p>
+<p class="bulk-btns"><button name="do" value="days-open" class="plain">${esc(AT.cal.bulk.openBtn)}</button> <button name="do" value="days-close" class="plain">${esc(AT.cal.bulk.closeBtn)}</button></p>
+<p class="note bulk-help">${esc(AT.cal.bulk.help)}</p></div></form>
 <ul class="legend" aria-label="${esc(AT.cal.legendLabel)}">
 ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<b>2</b>" ? sw : esc(sw)}</span>${esc(txt)}</li>`).join("\n")}
 </ul></section>`;
@@ -920,7 +1068,7 @@ async function studiesSection({ c, qs, view, csrf, extra }) {
   const pl = LANGS.includes(qs.get("pl")) ? qs.get("pl") : LANGS[0];
   const stHref = (id, lang, anchor = "studies-edit") => `/admin?s=${view.s}&st=${id}${lang ? `&pl=${lang}` : ""}#${anchor}`;
   const form = (inner) => `<form method="post" action="/admin/do">${hid(csrf, view)}<input type="hidden" name="pl" value="${esc(pl)}">${inner}</form>`;
-  const isActive = (y) => y.id === reg.active;
+  const isActive = (y) => reg.activeIds.includes(y.id);
   // A refused save of this study: the form is filled with what was typed, and the fields it marked show their error.
   const rf = extra.refused && extra.refused.kind === "study" && extra.refused.id === sel.id ? extra.refused : null;
   if (view.s === "studies" && qs.get("c") === "consent") return consentEditor(sel, view, csrf, stHref, extra.refused && extra.refused.kind === "consent" && extra.refused.id === sel.id ? extra.refused : null);
@@ -928,12 +1076,15 @@ async function studiesSection({ c, qs, view, csrf, extra }) {
   const on = (key, effective) => (rf ? rf.f.get(key) === "1" : effective);
   const errOf = (key) => (rf && rf.errors[key]) || "";
 
-  // Which study takes the bookings.
+  // Which studies take the bookings: a yes / no for each study that is not archived. The last one that says yes cannot be turned off.
   const choices = reg.studies.filter((y) => !y.archived);
   const switchBlock = choices.length >= 2 && (reg.table || C.twoStudies)
-    ? form(`<h3>${esc(AT.set.studyTitle)}</h3>
-<p class="note">${esc(AT.set.studyNote)}</p>
-<p class="btnrow">${choices.map((y) => `<button name="do" value="study:${esc(y.id)}" class="${isActive(y) ? "on" : "plain"}" aria-pressed="${isActive(y)}">${esc(y.name)}</button>`).join("\n")}</p>`)
+    ? form(`<h3>${esc(AT.studies.acceptsTitle)}</h3>
+<p class="note">${esc(AT.studies.acceptsNote)}</p>
+<ul class="accepts">${choices.map((y) => {
+      const yes = isActive(y), only = yes && reg.activeIds.length === 1;
+      return `<li><strong>${esc(y.name)}</strong> <span class="note">${esc(AT.studies.acceptsLabel)}</span> <span class="btnrow"><button name="do" value="study-open:${esc(y.id)}" class="${yes ? "on" : "plain"}" aria-pressed="${yes}">${esc(AT.studies.acceptsYes)}</button> <button name="do" value="study-close:${esc(y.id)}" class="${yes ? "plain" : "on"}" aria-pressed="${!yes}"${only ? " disabled" : ""}>${esc(AT.studies.acceptsNo)}</button></span>${only ? ` <span class="note">${esc(AT.studies.acceptsLast)}</span>` : ""}</li>`;
+    }).join("\n")}</ul>`)
     : "";
 
   const row = (y) => {
@@ -977,15 +1128,13 @@ ${stateField}
 <p class="check"><label><input type="checkbox" name="epilepsy" value="1"${on("epilepsy", sel.declarations.epilepsy) ? " checked" : ""}> <span>${esc(AT.studies.fEpilepsy)}</span></label></p>
 <p class="check"><label><input type="checkbox" name="vestibular" value="1"${on("vestibular", sel.declarations.vestibular) ? " checked" : ""}> <span>${esc(AT.studies.fVestibular)}</span></label></p></fieldset>
 ${LANGS.map(langBox).join("\n")}
-<p class="btnrow"><button name="do" value="study-save:${esc(sel.id)}" class="big">${esc(AT.studies.save)}</button>${canActivate ? ` <button name="do" value="study-save-activate:${esc(sel.id)}" class="plain">${esc(AT.studies.saveActivate)}</button>` : ""}</p>`);
+<p class="btnrow"><button name="do" value="study-save:${esc(sel.id)}" class="big">${esc(AT.studies.save)}</button>${canActivate ? ` <button name="do" value="study-save-open:${esc(sel.id)}" class="plain">${esc(AT.studies.saveOpen)}</button>` : ""}</p>`);
 
   const archive = sel.archived
     ? form(`<p><button name="do" value="study-restore:${esc(sel.id)}" class="plain">${esc(AT.studies.restore)}</button></p>`)
     : isActive(sel)
-      ? `<p><button class="plain" disabled>${esc(AT.studies.archive)}</button></p><p class="note">${esc(AT.studies.cannotArchive)}</p>`
+      ? `<p><button class="plain" disabled>${esc(AT.studies.archive)}</button></p><p class="note">${esc(reg.activeIds.length > 1 ? AT.studies.cannotArchiveOpen : AT.studies.cannotArchive)}</p>`
       : form(`<p><button name="do" value="study-archive:${esc(sel.id)}" class="plain">${esc(AT.studies.archive)}</button></p>`);
-  // "Make active": the study the public page offers. Only a study that is not archived, and only when there is another one to switch from.
-  const activate = canActivate ? form(`<p><button name="do" value="study:${esc(sel.id)}" class="plain">${esc(AT.studies.makeActive)}</button></p><p class="note">${esc(AT.set.studyNote)}</p>`) : "";
   const fresh = form(`<p><button name="do" value="study-new" class="plain">${esc(AT.studies.newStudy)}</button></p><p class="note">${esc(AT.studies.newNote)}</p>`);
 
   const consentLink = `<section class="surface" aria-labelledby="cs-open"><h3 id="cs-open">${esc(AT.consent.open)}: ${esc(sel.name)}</h3><p class="note">${esc(AT.consent.openNote)}</p>
@@ -1001,7 +1150,7 @@ ${studyPreviewHtml(pl, sel)}</section>`;
 <section class="surface" aria-labelledby="st-list"><p>${esc(AT.studies.intro)}</p>${reg.table ? "" : `<p class="note">${esc(AT.studies.firstNote)}</p>`}
 ${switchBlock}
 <h3 id="st-list">${esc(AT.studies.listTitle)}</h3><ul class="study-list">${reg.studies.map(row).join("")}</ul>${fresh}</section>
-<section class="surface">${edit}<hr>${activate}${archive}<p class="note">${esc(AT.studies.archiveNote)}</p></section>
+<section class="surface">${edit}<hr>${archive}<p class="note">${esc(AT.studies.archiveNote)}</p></section>
 ${consentLink}
 ${preview}
 </div>`;
@@ -1167,6 +1316,11 @@ ${relay ? "" : `<p class="note">${esc(AT.set.noRelayConfirm)}</p>`}
 <p class="note">${esc(AT.set.retention)}</p>
 ${relay ? "" : `<p class="note">${esc(AT.set.needRelayTools)}</p>`}
 </form>
+<form method="post" action="/admin/do">${hid(csrf, view)}
+<h3>${esc(AT.set.langTitle)}</h3>
+<p class="note">${esc(AT.set.langNote)}</p>
+<p class="btnrow" role="group" aria-label="${esc(AT.set.langTitle)}">${ADMIN_LANGS.map((l) => `<button name="do" value="admin-lang:${l}" class="${l === ADMIN_LANG ? "on" : "plain"}" aria-pressed="${l === ADMIN_LANG}" lang="${esc(LANG_REGISTRY[l].htmlLang)}">${esc(LANG_REGISTRY[l].label)}</button>`).join("\n")}</p>
+</form>
 <h3>${esc(AT.set.usageTitle)}</h3>
 <p class="note" id="usage-count">${esc(usageText)}</p>
 <h3>${esc(AT.set.setupTitle)}</h3><ul class="check-list">
@@ -1180,4 +1334,7 @@ ${li(true, AT.set.publicUrl(baseUrl(env), baseUrlSource(env)))}${C.unconfigured.
 </ul></div></details>`;
 
   return `<div class="o-set">${settings}</div>`;
+}
+
+return { handleAdmin };
 }

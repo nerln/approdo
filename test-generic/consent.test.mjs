@@ -499,14 +499,15 @@ test("while the studies table is empty the editor, the sheet and a refused save 
 });
 
 // ---- texts and docs ---------------------------------------------------------------------------------------------------------------
-test("the panel texts of the consent form exist in both admin languages with the same shape", () => {
+test("the panel texts of the consent form exist in every admin language with the same shape", () => {
   const shape = (o) => Object.entries(o).map(([k, v]) => `${k}:${typeof v === "object" ? `{${shape(v)}}` : typeof v}`).join(",");
   assert.equal(shape(ADMIN_TEXT_SETS.es.consent), shape(ADMIN_TEXT_SETS.it.consent));
+  assert.equal(shape(ADMIN_TEXT_SETS.es.consent), shape(ADMIN_TEXT_SETS.en.consent));
   for (const set of Object.values(ADMIN_TEXT_SETS)) {
     assert.deepEqual(Object.keys(set.consent.fields).sort(), [...CONSENT_FIELDS].sort());
     for (const k of ["consent-saved", "consent-perms"]) assert.ok(typeof set.flash[k] === "string" && set.flash[k].length > 10, k);
     assert.equal(typeof set.dyn["consent-long"], "function");
-    assert.match(set.consent.ethics, /(comité|comitato)/i);
+    assert.match(set.consent.ethics, /(comité|comitato|ethics committee)/i);
   }
   assert.match(ADMIN_TEXT_SETS.it.consent.intro, /turno|foglio/);
   for (const l of ["es", "en", "it"]) {

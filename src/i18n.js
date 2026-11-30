@@ -1,7 +1,7 @@
 // Public-page texts. Built-in Spanish, English and Italian; the configured languages are served (the first one is the default).
 // Everything that names the lab, room, university, person responsible, session length or retention periods comes from
 // the configuration (src/config.js), and any text can be overridden from site.config.js (`texts`), see applyOverrides below.
-import { C, LANGS, DEFAULT_LANG, LANG_REGISTRY, KNOWN_LANGS, orgFor } from "./config.js";
+import { C, LANGS, DEFAULT_LANG, LANG_REGISTRY, KNOWN_LANGS, ADMIN_LANGS, orgFor } from "./config.js";
 import { pathFor } from "./paths.js";
 import { SESSION_MINUTES } from "./slots.js";
 import { esc } from "./util.js";
@@ -129,6 +129,9 @@ const es = (({ org, kicker, h, unitP }) => ({
   noSlots: "Ahora mismo no hay turnos libres. Vuelve a mirar dentro de unos días.",
   step1: "Elige un día y una hora",
   step1Help: `Pulsa la hora que prefieras. Cada sesión dura ${SESSION_MINUTES} minutos.`,
+  stepStudy: "¿Qué estudio?",
+  stepStudyHelp: "Elige el estudio en el que quieres participar. La página muestra de qué trata el elegido.",
+  studyShow: "Ver este estudio",
   step2: "Tus datos",
   step2Help: "Solo usamos tu correo para enviarte la confirmación y el recordatorio.",
   step2HelpNoMail: "Solo usamos tu correo para que no haya dos reservas con la misma dirección.",
@@ -165,6 +168,7 @@ const es = (({ org, kicker, h, unitP }) => ({
   // Same card when the studies come from the admin panel: any number of studies, listed by their own titles.
   manyH: "Varios estudios",
   manyIntro: "Hacemos varios estudios, uno después del otro:",
+  manyIntroNow: "Hacemos varios estudios:",
   manyNotice: "Si quieres que te avisemos cuando abra otro, marca la casilla de avisos al reservar.",
   errPrefix: "Error: ",
   errGo: "Ir al campo",
@@ -264,6 +268,8 @@ const es = (({ org, kicker, h, unitP }) => ({
     raceSlot: "Alguien acaba de reservar ese turno. Elige otro.",
     mail: "No hemos podido enviar el correo ahora mismo. Inténtalo de nuevo en unos minutos. Si sigue fallando, comprueba la dirección.",
     attended: "Ya has participado en este estudio con este correo. Gracias.",
+    studyPick: "Elige uno de los estudios abiertos.",
+    studyBad: "Ese estudio no está abierto ahora. Elige uno de la lista.",
   },
   // Invitation the researcher copies into their own mail program (admin panel, «Invitar»).
   inviteSubject: `Participa en ${aEs(SN.es)}${unitP}`,
@@ -414,6 +420,9 @@ const en = (({ org, kicker, h, unitP }) => ({
   noSlots: "There are no free slots right now. Please check again in a few days.",
   step1: "Choose a day and a time",
   step1Help: `Tap the time you prefer. Each session lasts ${SESSION_MINUTES} minutes.`,
+  stepStudy: "Which study?",
+  stepStudyHelp: "Choose the study you want to take part in. The page shows what the chosen one is about.",
+  studyShow: "Show this study",
   step2: "Your details",
   step2Help: "We only use your email to send you the confirmation and a reminder.",
   step2HelpNoMail: "We only use your email so that there are not two bookings with the same address.",
@@ -448,6 +457,7 @@ const en = (({ org, kicker, h, unitP }) => ({
   twoNotice: "If you want to be told when the other one opens, tick the notices box when you book.",
   manyH: "Several studies",
   manyIntro: "We run several studies, one after the other:",
+  manyIntroNow: "We run several studies:",
   manyNotice: "If you want to be told when another one opens, tick the notices box when you book.",
   errPrefix: "Error: ",
   errGo: "Go to the field",
@@ -547,6 +557,8 @@ const en = (({ org, kicker, h, unitP }) => ({
     raceSlot: "Someone has just booked that slot. Please choose another one.",
     mail: "We could not send the email right now. Please try again in a few minutes. If it keeps failing, check the address.",
     attended: "You have already taken part in this study with this email. Thank you.",
+    studyPick: "Choose one of the open studies.",
+    studyBad: "That study is not open now. Choose one from the list.",
   },
   inviteSubject: `Take part in ${aEn(SN.en)}${unitP}`,
   invitePitch: `We are looking for people to take part in ${aEn(SN.en)} of the ${org.group} group (${org.university}). It is a ${SESSION_MINUTES}-minute session, one person at a time (${place.room.en}). No previous experience is needed. Taking part is voluntary and unpaid.`,
@@ -692,6 +704,9 @@ const it = (({ org, kicker, h, unitP }) => ({
   noSlots: "Al momento non ci sono turni liberi. Ricontrolla tra qualche giorno.",
   step1: "Scegli un giorno e un orario",
   step1Help: `Tocca l'orario che preferisci. Ogni sessione dura ${SESSION_MINUTES} minuti.`,
+  stepStudy: "Quale studio?",
+  stepStudyHelp: "Scegli lo studio a cui vuoi partecipare. La pagina mostra di cosa tratta quello scelto.",
+  studyShow: "Mostra questo studio",
   step2: "I tuoi dati",
   step2Help: "Usiamo la tua e-mail solo per inviarti la conferma e il promemoria.",
   step2HelpNoMail: "Usiamo la tua e-mail solo per evitare due prenotazioni con lo stesso indirizzo.",
@@ -726,6 +741,7 @@ const it = (({ org, kicker, h, unitP }) => ({
   twoNotice: "Se vuoi che ti avvisiamo quando si aprono i turni dell'altro, spunta la casella degli avvisi quando prenoti.",
   manyH: "Più studi",
   manyIntro: "Svolgiamo più studi, uno dopo l'altro:",
+  manyIntroNow: "Svolgiamo più studi:",
   manyNotice: "Se vuoi che ti avvisiamo quando se ne apre un altro, spunta la casella degli avvisi quando prenoti.",
   errPrefix: "Errore: ",
   errGo: "Vai al campo",
@@ -825,6 +841,8 @@ const it = (({ org, kicker, h, unitP }) => ({
     raceSlot: "Qualcuno ha appena prenotato quel turno. Scegline un altro.",
     mail: "Non siamo riusciti a inviare l'e-mail in questo momento. Riprova tra qualche minuto. Se continua a non funzionare, controlla l'indirizzo.",
     attended: "Hai già partecipato a questo studio con questa e-mail. Grazie.",
+    studyPick: "Scegli uno degli studi aperti.",
+    studyBad: "Quello studio non è aperto adesso. Scegline uno dall'elenco.",
   },
   inviteSubject: `Partecipa a ${aIt(SN.it)}${unitP}`,
   invitePitch: `Cerchiamo persone per ${aIt(SN.it)} del gruppo ${org.group} (${org.university}). È una sessione individuale di ${SESSION_MINUTES} minuti (${place.room.it}). Non serve alcuna esperienza precedente. La partecipazione è volontaria e non è retribuita.`,
@@ -978,7 +996,8 @@ const CREDIT_KEYS = ["madeWith", "madeBy"];
 for (const l of Object.keys(C.texts)) {
   if (!LANGS.includes(l)) throw new Error(`site.config.js: texts.${l}: "${l}" is not in languages (${LANGS.join(", ")})`);
 }
-for (const l of new Set([...LANGS, C.adminLanguage])) {
+// Every admin language gets a text set too (the page layout reads T[lang]), even when it is not a public language of the site.
+for (const l of new Set([...LANGS, ...ADMIN_LANGS])) {
   T[l] = clone(hasBuiltinTexts(l) ? BUILTIN[l] : BUILTIN.en);
   if (!hasBuiltinTexts(l)) T[l].switchLabel = `${LANG_REGISTRY[l].label} / Language`;
   if (C.texts[l]) {

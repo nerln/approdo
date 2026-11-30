@@ -24,6 +24,17 @@ Sessions can last any length, with fixed start times that you choose (for exampl
   ([LICENSE](LICENSE)).
 - An anonymous usage count, on by default and switched off with one line (below).
 
+## New in 0.5.0
+
+- **Open several days at once.** In the calendar, tick the days (or pick a day of the week) and open or close them with one button.
+- **A new overview.** The top of the Agenda shows four figures, what needs attention, today and tomorrow, and the progress of each open study.
+- **Several studies at the same time.** Each study has a yes / no "Accepts bookings" switch. With more than one open, the booking form starts with "Which study?".
+- **The language of the dashboard.** Settings has a box with Spanish, English and Italian. The choice applies to the dashboard, to the e-mails you receive and to the CSV files.
+- **A form that scrolls by itself.** On the public page the form moves to the next step when the person has completed the one before. It works without the script too, only without the scrolling.
+- **Self-hosting.** The site can run on your own server, with the data in one SQLite file and e-mail through an SMTP server ([docs/server.md](docs/server.md)).
+
+Updating from 0.4.0 needs no step on the database. See [docs/aggiornare.md](docs/aggiornare.md) (in Italian).
+
 ## What leaves your installation
 
 Almost nothing, and what does leave is written here. Once a day, when the researcher opens the dashboard (or when the daily reminder
@@ -125,7 +136,7 @@ running them. The steps one by one are in `AGENTS.md`.
 
 **The participant** opens the site address (also from a QR code on a poster), in the language of the browser or one they choose. They
 read what the study is about, pick a day and a time among the open ones, type a name or alias and an e-mail address, tick the
-declarations and book. They receive an e-mail with a button (or a six-digit code) to confirm within two hours, then the confirmation
+declarations and book. The page scrolls to the next step as soon as the one before is complete. When several studies are open, the first step is "Which study?". They receive an e-mail with a button (or a six-digit code) to confirm within two hours, then the confirmation
 e-mail with day, time, place and a calendar file, and the day before a reminder. They can cancel with a link. The site uses no
 cookies for people who book.
 
@@ -165,7 +176,7 @@ two complete configurations ready to use as models (`fixture-lab.config.js` is a
 | `baseUrl` | **Optional.** Public address of the site, without a final `/`, for those with their own domain who want links that never change. Without it (and without the `BASE_URL` variable, which wins) every link (e-mails, calendar files, preview tags) uses the address the request came to | not set |
 | `timeZone` | IANA time zone, for example `Europe/Rome`. All times are local time in this zone | required |
 | `languages` | Languages offered: `"es"`, `"en"`, `"it"`. The first is the default. Only these get the language switch and the short paths `/it`, `/en` | required |
-| `adminLanguage` | Language of the dashboard: `"es"` or `"it"` | `"es"` |
+| `adminLanguage` | Language of the dashboard until you choose one in Settings: `"es"`, `"en"` or `"it"` | `"es"` |
 | `sessionMinutes` | How long the session lasts, as told to the participant (pages, e-mails, calendar event) | required |
 | `slotMinutes` | How much calendar a booking takes: session plus break. It must be at least `sessionMinutes` and at most 720 (12 hours). Two slots of the same day must start at least this far apart | required |
 | `defaultTimes` | Start times of a newly opened day (`HH:MM`, any minutes, at most 12, at least `slotMinutes` apart, the last one must end before midnight). You change them later from the dashboard | required |
@@ -249,8 +260,11 @@ There are two palettes, chosen with the key `palette`:
 
 ## The dashboard, day by day
 
-Open `https://<your-site>/admin` and type the password. The dashboard is in the language of `adminLanguage` (here the names are the
-Italian ones; the Spanish dashboard has the same elements, see the table in the technical reference at the end).
+Open `https://<your-site>/admin` and type the password. The dashboard is in the language of `adminLanguage` until you pick another one: Settings has an "Admin language" box with
+Spanish, English and Italian, and the choice (stored in the database, setting `admin_lang`) applies to the panel, to the e-mails you
+receive, to the headers and file names of the CSV downloads and to the labels of the printable consent sheet. It does not change what
+participants see, and it works whatever the public languages are (an English dashboard on a Spanish-only site is fine). Here the names are the
+Italian ones; the other dashboards have the same elements, see the table in the technical reference at the end.
 
 The dashboard has **five sections**, chosen with the bar at the top (plain links, no script): **Agenda** (today and tomorrow, the
 calendar of the month, the chosen day, the next bookings and, if you set a target, the progress of the active study), **Studies**
@@ -263,6 +277,13 @@ label of every cell gives the day of the week.
 - **Opening days.** From the calendar of the month choose a day and open it: it gets the default times. There is also a quick action
   to open the week (Monday to Friday) or 1, 2, 4 or 8 weeks at once. Only future days within `daysAhead` can be opened. A day with
   pending or confirmed bookings cannot be closed: cancel those first.
+- **Several days at once.** Each day from today to the limit of `daysAhead` has a tick box. Tick the days you want, in any order, and press "Open the selected
+  days" or "Close the selected days": up to 60 days in one go. Shift-click ticks a range (with the script; without it the boxes still work).
+  "Select by day of the week" ticks, for example, every Tuesday and Thursday of the month on screen. Opening gives the default times and leaves
+  alone the days that are already open. Closing leaves open the days that have pending or confirmed bookings, and the message says how many.
+- **The overview.** At the top of the Agenda: four figures (sessions today, sessions tomorrow, participants completed, free slots in the
+  next 7 days), a "Needs attention" list (pending bookings about to expire, past sessions not marked as attended or no-show, no free slots),
+  today and tomorrow one after the other, and the progress of each open study. "Available today" and the daily break are under "More options".
 - **Changing the start times.** For good (for the days you open from now on): Settings, default times, type `HH:MM` separated by
   commas. The site refuses times that overlap (less than `slotMinutes` between two starts) and a last slot that ends after midnight.
   For one day that is already open: in the day panel open or close single times.
@@ -302,7 +323,7 @@ label of every cell gives the day of the week.
   the studies of the configuration into the `studies` table, **without copying any text**: a row keeps only what differs from the
   built-in text, so saving without changing anything changes nothing. From then on the source is the dashboard: title, description,
   "what you will do" and requirements for each language, the declarations (epilepsy, vestibular disorders), a **participant
-  target**, how the study appears in the public list (hidden, later, already done), "Activate this study", "Save and activate this study", "Archive this study"
+  target**, how the study appears in the public list (hidden, later, already done), a yes / no "Accepts bookings" switch for each study (several studies can be open at once, sharing one calendar; the booking form then asks "Which study?" first), "Save and accept bookings", "Archive this study"
   (never deleted) and "New study". A refused save, or one made while the study was changing, gives you back the same form with
   what you had typed. How to do it, with the length limits: [docs/studi.md](docs/studi.md). If you have one study and do not want the
   section, do not use it: nothing changes. The built-in texts of the site are rewritten as [docs/testi.md](docs/testi.md) explains.
@@ -315,7 +336,7 @@ label of every cell gives the day of the week.
   person (name in capitals, date, signature) comes before the researcher's (a switch puts the researcher's block first), at
   the bottom there is a line with the name of the study and the date of the last change, and the strip on screen counts the square
   brackets that are left. Details: [docs/consenso.md](docs/consenso.md).
-- **Progress.** If the active study has a target, at the top of the Agenda you see "N of M participants", a bar, how many are still
+- **Progress.** If an open study has a target, at the top of the Agenda you see "N of M participants", a bar, how many are still
   booked for the coming days and how many are missing. Bookings marked "Present" count as done, including those that the site has
   already deleted (it keeps only weekly counts: see [docs/privacy.md](docs/privacy.md)). For participants you ran without the booking page
   you set "Participants done outside the website" (in the study form or in a small form under the progress); it is added to the done count.
@@ -446,6 +467,13 @@ The tests:
 Each one works on a temporary copy and does not change your files. To print the poster with the QR code: `npm install` and
 `npm run qr -- https://your-site/`.
 
+## Self-hosting, on your own server
+
+If your institution wants the data on a machine it controls, Approdo also runs as a small Node server (Node 22.13 or newer, no
+`npm install`): the same site, with the data in one SQLite file, e-mail through your own SMTP server, a daily backup command and a tool
+that moves a live site over from Cloudflare. Start with `node server/server.mjs`. The guide is [docs/server.md](docs/server.md); every
+setting is in `server/env.example`.
+
 ## Updating, GitHub and tearing down
 
 To update the site to a new version of the template (the database updates itself on the first visit) see
@@ -468,6 +496,7 @@ section "Tearing down".
 | `PUBLISHING.md`, `scripts/set-owner.mjs` | For whoever publishes a copy of the repository: puts your GitHub account in the repository address, in place of the placeholder or of the account of whoever published the copy you forked |
 | `LICENSE`, `CREDITS.md`, `SECURITY.md`, `CITATION.cff` | Licence of the code (Attribution Assurance License: BSD terms plus a visible credit), separate licence of the photo, security and known limits, how to cite Approdo |
 | `apps-script/Code.gs` | The mail relay for Google Apps Script |
+| `server/` | The self-hosted variant: Node server, SQLite adapter, SMTP client, backup and import tools, Docker and systemd files, `env.example` ([docs/server.md](docs/server.md)) |
 | `schema.sql`, `src/schema.js`, `src/migrate.js` | Database tables: `schema.sql` is the only source, `src/schema.js` is its generated copy (`npm run build:schema`) and `src/migrate.js` creates and upgrades them by itself on the first request |
 | `src/`, `public/` | The code of the site (not edited to configure it). `src/usage.js` is the anonymous usage count |
 | `stats-collector/` | The source of the small Worker that receives the usage reports and publishes the totals. It is not deployed with your site: you do not need it |
@@ -504,10 +533,12 @@ For developers or for the AI agent. The behaviour described here is that of the 
   version 3 turns `tallies` into counts **per ISO week** (study, Monday, status: no names, no e-mail addresses, never deleted; the
   per-day counts that already existed are summed into the Monday of their week). How to change the schema in future:
   [docs/aggiornare.md](docs/aggiornare.md).
-- **Dashboard labels.** With `adminLanguage: "es"` the sections are called "Hoy y mañana" (Italian: "Oggi e domani"),
+- **Dashboard labels.** With the Spanish dashboard the sections are called "Hoy y mañana" (Italian: "Oggi e domani"),
   "Próximas reservas" ("Prossime prenotazioni"), "Ajustes" ("Impostazioni"), "Puesta en marcha" ("Messa in funzione"), "Invitar"
   ("Invita"), "Disponible hoy" ("Disponibile oggi"), "Asistió" / "No vino" ("Presente" / "Assente"). The sections: "Agenda",
-  "Estudios" ("Studi"), "Contactos" ("Contatti"), "Datos" ("Dati"), "Ajustes" ("Impostazioni").
+  "Estudios" ("Studi"), "Contactos" ("Contatti"), "Datos" ("Dati"), "Ajustes" ("Impostazioni"). In English: "Today and tomorrow",
+  "Upcoming bookings", "Settings", "Setup", "Invite", "Available today", "Attended" / "No-show"; the sections "Agenda", "Studies",
+  "Contacts", "Data", "Settings".
 - **Tests.** `scripts/test.mjs [path-to-config] [--suite test|test-generic]` copies the project into a temporary folder, writes the
   chosen configuration there as `site.config.js` and runs `node --test`: the configuration is never changed at run time.
 - **Variables and passwords on Cloudflare.** Passwords (`npx wrangler secret put NAME`, or the dashboard): `ADMIN_PASSWORD`,

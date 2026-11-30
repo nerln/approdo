@@ -479,22 +479,31 @@ test("after a save the panel lands on the form (anchor) and keeps the preview la
   assert.equal(loc(arch).searchParams.get("pl"), l);
 });
 
-test("'Save and make active' is offered on a study that is not active: it saves, makes it the active study and says so", async () => {
+test("'Save and accept bookings' is offered on a study that does not accept bookings: it saves, adds the study to the open ones and says so; the older 'save and make active' verb still works", async () => {
   const { DB, env } = await setup();
   const s = await adminSession(env);
   const id = await draft(env, s);
   const h = await adminGet(env, s, `?s=studies&st=${id}`);
-  assert.match(h, new RegExp(`name="do" value="study-save-activate:${id}"[^>]*>${esc(AT.studies.saveActivate)}`));
-  const r = await adminDo(env, s, `study-save-activate:${id}`, { s: "studies", ...fields({ name: "Go live", [`title_${L0}`]: "Live title" }) });
-  assert.equal(code(r), "study-saved-active");
-  assert.equal(await D.getActiveStudy(DB), id);
+  assert.match(h, new RegExp(`name="do" value="study-save-open:${id}"[^>]*>${esc(AT.studies.saveOpen)}`));
+  assert.ok(!h.includes("study-save-activate"), "the single-active button is gone from the panel");
+  const before = (await D.getRegistry(DB)).activeIds;
+  const r = await adminDo(env, s, `study-save-open:${id}`, { s: "studies", ...fields({ name: "Go live", [`title_${L0}`]: "Live title" }) });
+  assert.equal(code(r), "study-saved-open");
+  assert.deepEqual((await D.getRegistry(DB)).activeIds.sort(), [...before, id].sort(), "added to the open ones, the others stay open");
   assert.equal(stored(DB, id).name, "Go live");
-  assert.ok((await home(env)).includes("Live title"));
+  assert.ok((await home(env)).includes("Live title"), "the title of the newly opened study reaches the public page");
   const active = await adminGet(env, s, `?s=studies&st=${id}`);
-  assert.ok(!active.includes("study-save-activate"), "not offered on the active study");
+  assert.ok(!active.includes("study-save-open"), "not offered on a study that already accepts bookings");
   const archived = await draft(env, s);
   await adminDo(env, s, `study-archive:${archived}`, { s: "studies" });
-  assert.ok(!(await adminGet(env, s, `?s=studies&st=${archived}`)).includes("study-save-activate"), "nor on an archived one");
+  assert.ok(!(await adminGet(env, s, `?s=studies&st=${archived}`)).includes("study-save-open"), "nor on an archived one");
+  // the older verb: save and make it the only open study
+  const other = await draft(env, s);
+  const r2 = await adminDo(env, s, `study-save-activate:${other}`, { s: "studies", ...fields({ name: "Only one", [`title_${L0}`]: "Only title" }) });
+  assert.equal(code(r2), "study-saved-active");
+  assert.equal(await D.getActiveStudy(DB), other);
+  assert.deepEqual((await D.getRegistry(DB)).activeIds, [other]);
+  assert.ok((await home(env)).includes("Only title"));
 });
 
 test("week actions: the button says the dates, 'this week' is the coming one on a Saturday or a Sunday, the select is labelled with its unit", async () => {
@@ -543,7 +552,7 @@ test("settings: the CSV button says it holds names and e-mail addresses; the pro
   const set = await adminGet(env, s, "?s=settings");
   assert.match(set, new RegExp(`href="/admin/csv">${esc(AT.set.exportCsv)}</a>`));
   for (const [lang, set2] of Object.entries(ADMIN_TEXT_SETS)) {
-    assert.match(set2.set.exportCsv, lang === "es" ? /nombres y correos/ : /nomi e le e-mail/, lang);
+    assert.match(set2.set.exportCsv, lang === "es" ? /nombres y correos/ : lang === "en" ? /names and e-mails/ : /nomi e le e-mail/, lang);
   }
   assert.equal(ADMIN_TEXT_SETS.it.progress.remaining(12), "Mancano 12 partecipanti all'obiettivo");
   assert.equal(ADMIN_TEXT_SETS.it.progress.remaining(1), "Manca 1 partecipante all'obiettivo");
@@ -589,8 +598,8 @@ test("the files with names and e-mail addresses say so in their name (the short 
   }
   for (const [lang, set] of Object.entries(ADMIN_TEXT_SETS)) {
     const legacy = lang === "es" && C.legacyPaths;
-    assert.match(set.csv.bookingsFile, legacy ? /^reservas$/ : lang === "es" ? /^reservas-con-datos-personales$/ : /^prenotazioni-con-dati-personali$/, lang);
-    assert.match(set.csv.contactsFile, legacy ? /^contactos$/ : lang === "es" ? /^contactos-con-datos-personales$/ : /^contatti-con-dati-personali$/, lang);
+    assert.match(set.csv.bookingsFile, legacy ? /^reservas$/ : lang === "es" ? /^reservas-con-datos-personales$/ : lang === "en" ? /^bookings-with-personal-data$/ : /^prenotazioni-con-dati-personali$/, lang);
+    assert.match(set.csv.contactsFile, legacy ? /^contactos$/ : lang === "es" ? /^contactos-con-datos-personales$/ : lang === "en" ? /^contacts-with-personal-data$/ : /^contatti-con-dati-personali$/, lang);
     assert.ok(!/personal|personali/.test(set.csv.summaryFile), "the summary has no names: its name says nothing about them");
   }
 });
@@ -654,7 +663,7 @@ test("scripts/preview.mjs accepts --now with an instant and runs on that fixed c
 test("the documentation says what changed: stored differences, the public list, weeks, the compare-and-swap, the sheet, --now", () => {
   const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
   const studi = read("docs/studi.md");
-  for (const w of ["publicState", "Nascosto", "Più avanti", "Già concluso", "settimana", "nel frattempo", "Salva e attiva", "Studio senza titolo", "non salva nessuna copia", "conteggi per settimana", "collegare un conteggio a una persona", "non segnati"]) assert.ok(studi.includes(w), `docs/studi.md says "${w}"`);
+  for (const w of ["publicState", "Nascosto", "Più avanti", "Già concluso", "settimana", "nel frattempo", "Salva e accetta prenotazioni", "Studio senza titolo", "non salva nessuna copia", "conteggi per settimana", "collegare un conteggio a una persona", "non segnati"]) assert.ok(studi.includes(w), `docs/studi.md says "${w}"`);
   const consenso = read("docs/consenso.md");
   for (const w of ["prima le righe del ricercatore", "versione del", "parentesi quadre che restano", "nome in stampatello", "copie degli avvisi", "promette"]) assert.ok(consenso.includes(w), `docs/consenso.md says "${w}"`);
   assert.ok(read("AGENTS.md").includes("--now") && read("README.md").includes("--now") && read("README.it.md").includes("--now"), "--now is documented");
