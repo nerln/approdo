@@ -32,6 +32,9 @@ export function questUrl(raw) {
 // An address of the lab's own computer opens only there: it stays in the dashboard and is never shown or sent to a participant.
 export const questIsLocal = (q) => LOCAL.has(new URL(fillQuest(q.url, "A123", "en")).hostname);
 
+// The hosts of the questionnaires people are sent to, each once: the privacy page names them. Not the lab's own computer, nor an archived study.
+export const questHosts = (reg) => [...new Set(reg.studies.filter((x) => x.quest && !x.archived && !questIsLocal(x.quest)).map((x) => new URL(fillQuest(x.quest.url, "A123", "en")).host))];
+
 // What is stored with the study, from any source; undefined when there is no usable address.
 export function parseQuest(o) {
   if (!o || typeof o !== "object") return undefined;

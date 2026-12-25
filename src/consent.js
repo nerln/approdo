@@ -63,7 +63,7 @@ export const SHEET = Object.freeze({
     titleDefault: "Consentimiento informado",
     sections: { description: "De qué trata el estudio", procedure: "Qué vas a hacer", duration: "Cuánto dura", risks: "Riesgos y molestias", exclusion: "Quién no puede participar", rights: "Tus derechos", dataCollected: "Qué datos se recogen", storage: "Cómo se guardan los datos", whoUses: "Quién usa los datos", publication: "Publicación de los resultados", retention: "Cuánto tiempo se conservan los datos", controller: "Responsable del tratamiento", withdraw: "Ver, corregir o borrar tus datos, o retirar tu consentimiento", supervisors: "Investigadores y supervisores" },
     consentTitle: "Consentimiento",
-    researcher: "Investigador/a", name: "Nombre", printedName: "Nombre y apellidos (en letra clara)", signature: "Firma", date: "Fecha", participant: "Participante",
+    researcher: "Investigador/a", name: "Nombre", printedName: "Nombre y apellidos (en letra clara)", code: "Código de participante", signature: "Firma", date: "Fecha", participant: "Participante",
     reqIntro: "Solo pueden participar las personas que cumplan estos requisitos:", version: (d) => `versión del ${d}`,
     stmtPre: "Yo,", stmtAdult: ", he leído este documento, he podido hacer preguntas, soy mayor de edad y acepto participar en este estudio.", stmtNoAdult: ", he leído este documento, he podido hacer preguntas y acepto participar en este estudio.",
     permsTitle: "Permisos opcionales (marca solo los que aceptes)",
@@ -73,7 +73,7 @@ export const SHEET = Object.freeze({
     titleDefault: "Informed consent",
     sections: { description: "What the study is about", procedure: "What you will do", duration: "How long it lasts", risks: "Risks and discomforts", exclusion: "Who cannot take part", rights: "Your rights", dataCollected: "What data are collected", storage: "How the data are stored", whoUses: "Who uses the data", publication: "Publication of the results", retention: "How long the data are kept", controller: "Data controller", withdraw: "See, correct or delete your data, or withdraw your consent", supervisors: "Researchers and supervisors" },
     consentTitle: "Consent",
-    researcher: "Researcher", name: "Name", printedName: "Name (printed)", signature: "Signature", date: "Date", participant: "Participant",
+    researcher: "Researcher", name: "Name", printedName: "Name (printed)", code: "Participant code", signature: "Signature", date: "Date", participant: "Participant",
     reqIntro: "Only people who meet these requirements can take part:", version: (d) => `version of ${d}`,
     stmtPre: "I,", stmtAdult: ", have read this document, have been able to ask questions, am of legal age, and agree to take part in this study.", stmtNoAdult: ", have read this document, have been able to ask questions, and agree to take part in this study.",
     permsTitle: "Optional permissions (tick only the ones you agree to)",
@@ -83,7 +83,7 @@ export const SHEET = Object.freeze({
     titleDefault: "Consenso informato",
     sections: { description: "Di che cosa tratta lo studio", procedure: "Che cosa farai", duration: "Quanto dura", risks: "Rischi e disagi", exclusion: "Chi non può partecipare", rights: "I tuoi diritti", dataCollected: "Quali dati si raccolgono", storage: "Come si conservano i dati", whoUses: "Chi usa i dati", publication: "Pubblicazione dei risultati", retention: "Per quanto tempo si conservano i dati", controller: "Titolare del trattamento", withdraw: "Vedere, correggere o cancellare i tuoi dati, o ritirare il consenso", supervisors: "Ricercatori e supervisori" },
     consentTitle: "Consenso",
-    researcher: "Ricercatore/ricercatrice", name: "Nome", printedName: "Nome e cognome (in stampatello)", signature: "Firma", date: "Data", participant: "Partecipante",
+    researcher: "Ricercatore/ricercatrice", name: "Nome", printedName: "Nome e cognome (in stampatello)", code: "Codice partecipante", signature: "Firma", date: "Data", participant: "Partecipante",
     reqIntro: "Possono partecipare solo le persone che soddisfano questi requisiti:", version: (d) => `versione del ${d}`,
     stmtPre: "Io,", stmtAdult: ", ho letto questo documento, ho potuto fare domande, sono maggiorenne e accetto di partecipare a questo studio.", stmtNoAdult: ", ho letto questo documento, ho potuto fare domande e accetto di partecipare a questo studio.",
     permsTitle: "Permessi facoltativi (spunta solo quelli che accetti)",
@@ -277,7 +277,7 @@ export function consentSheetPage(lang, view, backHref, today = "", adminLang = C
 <body class="sheet-page">
 <div class="sheet-screen"><p><strong>${esc(t.printHintTitle)}</strong> ${esc(t.printHint)}</p><p class="note">${esc(t.sheetNote)}</p><p class="${gaps ? "sheet-gaps" : "note"}" role="status">${esc(t.gapsLeft(gaps))}</p><p><a href="${esc(backHref)}">${esc(t.backToEditor)}</a></p></div>
 <main class="sheet" id="main">
-<header class="sheet-head"><p class="sheet-lab">${esc(lab)}</p><h1>${esc(f.heading)}</h1></header>
+<header class="sheet-head"><p class="sheet-lab">${esc(lab)}</p><h1>${esc(f.heading)}</h1></header>${hasCodes(view) ? `<div class="sheet-sign-row sheet-code">${line(S.code)}</div>` : ""}
 <section class="sheet-sec sheet-welcome">${paras(f.welcome)}</section>
 ${sections.join("\n")}
 ${consent}

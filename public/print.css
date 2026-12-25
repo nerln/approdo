@@ -35,4 +35,11 @@ p,h1,ul{margin:0;padding:0}
 .pr-card-title{font-size:15pt;font-weight:700;line-height:1.12;letter-spacing:-.01em}
 .pr-card-title.len-1{font-size:12pt}
 .pr-card-title.len-2{font-size:9.5pt}
-@media print{body{background:none}.pr-screen{display:none}}
+.pr-screen textarea{width:100%;margin:6px 0 0;padding:10px;font:inherit}
+.pr-slip{width:148mm;min-height:105mm;margin:0 auto;padding:10mm;background:#fff;display:grid;grid-template-columns:1fr 46mm;gap:4mm 6mm;align-content:start;font-size:12pt;overflow-wrap:anywhere}
+.pr-slip h1{margin:3mm 0 4mm;font-size:26pt;line-height:1.05;letter-spacing:-.02em}
+.pr-slip p+p{margin-top:2mm}
+.pr-slip-when{font-size:15pt;font-weight:700}
+.pr-slip-note{grid-column:1/-1;padding-top:4mm;border-top:.3mm solid #111}
+@media (max-width:600px){.pr-slip{width:auto;grid-template-columns:1fr}}
+@media print{.pr-slip{grid-template-columns:1fr 46mm;width:148mm;margin:0;border:.1mm dashed #999}body{background:none}.pr-screen{display:none}}

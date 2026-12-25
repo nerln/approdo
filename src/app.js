@@ -5,7 +5,7 @@ import { signForm, checkForm } from "./auth.js";
 import { handleAdmin } from "./admin.js";
 import { relayOn, sendLogged, sendReminders, tplConfirmRequest, tplConfirmed, tplAdmin, adminEmail, buildIcs, baseUrl, MAIL_DAY_MAX, MAIL_ADMIN_SKIP } from "./mail.js";
 import * as P from "./pages.js";
-import { hasCodes } from "./quest.js";
+import { hasCodes, questHosts } from "./quest.js";
 import { T, langCtx, lk, mailText } from "./i18n.js";
 import { C, LANGS, normLang } from "./config.js";
 import { ownTitle, usesConfigNames } from "./studies.js";
@@ -120,7 +120,7 @@ async function route(request, env, c, url, path, L) {
     return new Response(null, { status: 302, headers: { location: `/?lang=${path.slice(1)}`, "cache-control": "no-store" } });
   if (path === "/" && m === "GET") return renderIndex(env, c, L, { values: { study: url.searchParams.get("study") || "" } });
   if (path === "/condiciones" && m === "GET") return html(P.termsPage(env, L));
-  if (path === "/privacidad" && m === "GET") return html(P.privacyPage(env, L, { instant: await instantMode(env, c), questCode: (await D.getRegistry(c.db)).studies.some(hasCodes) }));
+  if (path === "/privacidad" && m === "GET") { const reg = await D.getRegistry(c.db); return html(P.privacyPage(env, L, { instant: await instantMode(env, c), questCode: reg.studies.some(hasCodes), questHosts: questHosts(reg) })); }
   if (path === "/reservar") return m === "POST" ? book(request, env, c, L) : new Response(null, { status: 303, headers: { location: lk(L, "/") } });
   if (path === "/gestionar") return manage(request, env, c, L);
   if (path === "/baja") return unsubscribe(request, env, c, L);

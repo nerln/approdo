@@ -26,17 +26,24 @@ Sessions can last any length, with fixed start times that you choose (for exampl
 
 ## Try it in five minutes
 
-On your own computer, with [Node.js](https://nodejs.org) 22 or newer. Nothing to install, no account, nothing goes online:
+You only need [Node.js](https://nodejs.org) 22 or newer, which installs like any other program. No account, nothing goes online.
+
+1. Download Approdo: [approdo-main.zip](https://github.com/nerln/approdo/archive/refs/heads/main.zip), and open it (or `git clone https://github.com/nerln/approdo`).
+2. Open a terminal in the folder that comes out. On a Mac: right-click the folder, Services, "New Terminal at Folder". On Windows: open the folder, type `powershell` in the address bar and press Enter.
+3. Type:
 
 ```
-git clone https://github.com/nerln/approdo
-cd approdo
 node scripts/preview.mjs --demo
 ```
 
 It prints the address of the booking page, the address of the dashboard and a password. The people and the bookings in it are
 invented, and the clock of the site is set in the middle of a working day, so you can mark who came, cancel, move, export and
 print. Everything is forgotten when you stop it with Ctrl+C. [More ways to try it](#try-it-locally-without-cloudflare).
+
+## New in 0.7.1
+
+- **A slip to hand over** to people who get no e-mail: the slot, the place and a QR code that opens their booking. The same words are there to copy into a message.
+- **Privacy and consent texts that follow your settings:** with the e-mails off they promise no e-mail; with a questionnaire they name the site it is on, and the consent sheet has a line for the participant code.
 
 ## New in 0.7.0
 
@@ -86,7 +93,7 @@ logs or stores it, nor the IP address, nor the user agent, and its source is in 
    for the data), `contactEmail` (a group address), `place` (where you receive participants, in every language), `sessionMinutes`,
    `slotMinutes` and `defaultTimes` (length and start times), `timeZone` (the sample says `Europe/Rome`), `languages` and `adminLanguage` (the sample
    has Italian and English pages and an Italian dashboard) and `studyName` (what you call your study, for example "reading
-   study"). When you take a language out of `languages`, take its texts out of `texts` too: the site stops and names the line if you forget. `baseUrl` is not needed: the site uses the address it is visited at. Then **Commit changes**.
+   study"). When you take a language out of `languages`, take its texts out of `texts` too: the site stops and names the line if you forget. The description of your study comes later, in the dashboard (Studies) or in `texts` ([docs/en/testi.md](docs/en/testi.md)): until then the page describes it in general words. `baseUrl` is not needed: the site uses the address it is visited at. Then **Commit changes**.
    **As long as the sample values (Lab Esempio, Nome Cognome, studio@example.org, Via Esempio...) are still there, the site shows
    "This site is not configured yet" instead of the form and takes no bookings**: this is on purpose, so that nobody books a lab that
    does not exist. **How to see that the change worked:** wait a minute or two (Cloudflare publishes again on every commit), reload
@@ -321,7 +328,7 @@ label of every cell gives the day of the week.
 - **Cancelling.** From the dashboard you can cancel a booking with an optional message (500 characters) for the person; the dashboard
   tells you whether the e-mail went out. When it did not (or the e-mails are off), the cancelled bookings of that day have a link that opens the message already written in your mail program.
 - **Booking for someone.** On a free slot of an open day, "Book for someone" takes a name and, if you have it, an e-mail address. You confirm that the
-  person meets the requirements and accepts the terms; the booking is confirmed at once. Without an address nothing is ever sent, and the dashboard reminds you to tell the person yourself. No minimum notice applies: a person at the door can be booked now.
+  person meets the requirements and accepts the terms; the booking is confirmed at once. Without an address nothing is ever sent: beside the booking there is a "Slip to hand over", to print or to copy into a message, with the slot and a QR code that opens the booking (calendar, cancellation, questionnaire). No minimum notice applies: a person at the door can be booked now.
 - **Moving a booking.** "Move" beside a confirmed booking lists the free slots. The person gets an e-mail with the old and the new slot, the calendar link and, if you wrote one, your message; the links they already had keep working.
 - **Online questionnaire.** In the form of the study, the address of a questionnaire (Sestante, LimeSurvey, Qualtrics or any other) and when people get it: when the booking is confirmed, or when you mark "Attended". With `{code}` in the address every person gets a random participant code, which you see beside the booking. An address of your own computer (`http://127.0.0.1`) stays in the dashboard. [How it works, and what it changes for privacy](docs/en/studi.md#the-online-questionnaire).
 - **Poster and cards.** Studies, "Poster and cards": an A4 poster and a sheet of eight cards to cut out, in each language, with the QR code of the booking page.
@@ -485,8 +492,8 @@ The tests:
 | `npm run test:all` | the three commands above, one after the other |
 | `node scripts/test.mjs site.config.js --suite test-generic` | **your** configuration |
 
-Each one works on a temporary copy and does not change your files. To print the poster with the QR code: `npm install` and
-`npm run qr -- https://your-site/`.
+Each one works on a temporary copy and does not change your files. The poster with the QR code is printed from the dashboard (Studies, "Poster and cards"). From the
+terminal there is also a plain one: `npm install` and `npm run qr -- https://your-site/`.
 
 ## Self-hosting, on your own server
 

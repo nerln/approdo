@@ -516,12 +516,14 @@ export function termsPage(env, L) {
 // El texto tiene tres frases que dependen de cómo se confirman las reservas (por correo o al momento).
 // questCode: a study sends people to a questionnaire with a participant code, so the sentence "never linked" would be false. A site that
 // rewrote its privacy text gets the paragraph at the end.
-export function privacyPage(env, L, { instant = false, questCode = false } = {}) {
+export function privacyPage(env, L, { instant = false, questCode = false, questHosts = [] } = {}) {
   const S = T[L.lang];
   let text = instant ? S.privacyInstant.reduce((t, [a, b]) => t.replace(a, b), S.privacy) : S.privacy;
   if (!relayOn(env)) text = S.privacyNoMail.reduce((t, [a, b]) => t.replace(a, b), text);
   if (env.SELF_HOSTED) text = S.privacySelfHosted.reduce((t, [a, b]) => t.replace(a, b), text);
   if (env.SELF_HOSTED && !env.TURNSTILE_SITEKEY) text = text.replace(S.privacyTurnstile, "");
+  // The questionnaire of a study lives on another site: it is named among the services, after the ones of the site.
+  if (questHosts.length) { const li = questHosts.map((h) => S.privacyQuestHost.replace("{host}", () => esc(h))).join("\n"); const at = text.indexOf("</ul>", text.search(/<li>(Cloudflare|La web y su base|The website and its database|Il sito e il suo database)/)); if (at > 0) text = `${text.slice(0, at)}${li}\n${text.slice(at)}`; }
   if (questCode) {
     const said = S.privacyQuest[1].replace("{mail}", () => (relayOn(env) ? S.privacyQuest[2] : ""));
     text = text.includes(S.privacyQuest[0]) ? text.replace(S.privacyQuest[0], () => said) : `${text}\n${said}`;

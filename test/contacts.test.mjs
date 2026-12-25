@@ -276,7 +276,7 @@ test("invitación a los contactos: solo sus direcciones, un texto por idioma y e
 });
 
 test("textos de privacidad en ES y EN: 24 meses, página de baja y código de reserva", async () => {
-  const { env } = await setup();
+  const { env } = await setup(RELAY);
   const es = await text(await call(env, req("/privacidad?lang=es")));
   assert.match(es, /<h2>Avisos de futuros estudios \(opcional\)<\/h2>/);
   assert.match(es, /24 meses/);
@@ -429,7 +429,7 @@ test("titulos: la baja hecha tiene el suyo y el aviso de demasiados intentos dic
 });
 
 test("los textos de privacidad dicen que sin confirmar el correo se borra a las 3 horas y mencionan las copias del investigador", async () => {
-  const { env } = await setup();
+  const { env } = await setup(RELAY);
   for (const [q, re] of [["", /se borra a las 3 horas y no cuenta como consentimiento/], ["?lang=en", /deleted after 3 hours and does not count as consent/]]) {
     const h = await text(await call(env, req(`/privacidad${q}`)));
     assert.match(h, re);

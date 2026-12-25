@@ -13,6 +13,8 @@ steps, by hand.
 
 ## What changes from one version to the next
 
+- **0.7.1.** Coming from 0.7.0 there is no database step. The built-in privacy text changes by itself: with the e-mails off it no longer speaks of sent e-mails, and if a study has an online
+  questionnaire it names the site it is on. If you wrote your own text, check it yourself.
 - **0.7.0.** The database moves by itself to version 4 of the schema, at the first visit: three more columns in the bookings and a table for the questionnaire
   codes. There is no command to run; before you update a site with real bookings, make a copy of the database all the same with
   `npx wrangler d1 export <database-name> --remote --output copy.sql` (the file holds names and e-mails: delete it when you no longer need it). What changes by itself:

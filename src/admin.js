@@ -3,10 +3,10 @@ import * as D from "./db.js";
 import { esc, hmacHex, safeEqual, csvCell, EMAIL_RE, NAME_BAD, emailKey, randomToken } from "./util.js";
 import { signForm, checkForm, makeSession, readSession, sessionCookie, clearCookie, revokeSessions } from "./auth.js";
 import { layout, studyPreviewHtml } from "./pages.js";
-import { LIMITS, FIELD, usesConfigNames, newStudyId, isStudyId, studyFromForm, parseOutside, progressOf, stackedParts, draftStudy, resolveTexts, dataOf, nameTaken, isSeededId, autoPublicState, PUBLIC_STATES, CONSENT_FIELDS, CONSENT_LIMITS, CONSENT_FORM, consentMax, consentFromForm } from "./studies.js";
+import { LIMITS, FIELD, usesConfigNames, newStudyId, isStudyId, studyFromForm, parseOutside, progressOf, stackedParts, draftStudy, resolveTexts, ownTitle, dataOf, nameTaken, isSeededId, autoPublicState, PUBLIC_STATES, CONSENT_FIELDS, CONSENT_LIMITS, CONSENT_FORM, consentMax, consentFromForm } from "./studies.js";
 import { consentDefaults, consentWarnings, consentSheetPage, publicFacts } from "./consent.js";
 import { MAIL_DAY_MAX, MAIL_ADMIN_SKIP, relayOn, sendLogged, sendReminders, tplCancelled, tplConfirmed, tplMoved, tplQuest, noLinks, tplNoShow, tplConfirmRequest, tplTest, adminEmail, baseUrl, baseUrlSource, invitation, mailLang } from "./mail.js";
-import { printPage, PRINT_KINDS } from "./print.js";
+import { printPage, slipPage, PRINT_KINDS } from "./print.js";
 import { QUEST_MAX, QUEST_SHAPES, QUEST_WHEN, hasCodes, questIsLocal } from "./quest.js";
 import { SHORT_PASSWORD_KEY } from "./env.js";
 import { maybeReport } from "./usage.js";
@@ -168,6 +168,13 @@ async function handleAdmin(request, env, c, known) {
     const view = isStudyId(study) ? (await D.getRegistry(db)).studies.find((x) => x.id === study) : null;
     if (!view || !LANGS.includes(lang)) return html(plainPage(env, `<h1>${esc(AT.notFound)}</h1>`), 404);
     return html(consentSheetPage(lang, view, `/admin?s=studies&st=${view.id}&c=consent#consent-edit`, c.today, ADMIN_LANG));
+  }
+
+  if (path === "/admin/slip" && request.method === "GET") {
+    const b = await D.bookingById(db, new URL(request.url).searchParams.get("id") || "");
+    if (!b || b.status !== "confirmed") return html(plainPage(env, `<h1>${esc(AT.notFound)}</h1>`), 404);
+    const x = (await D.getRegistry(db)).studies.find((y) => y.id === b.study);
+    return html(slipPage(env, b, { title: x ? ownTitle(x, normLang(b.lang)) : "", quest: !!(await D.questForPerson(db, b)) }, `/admin?day=${b.date}`, ADMIN_LANG));
   }
 
   if (path === "/admin/print" && request.method === "GET") {
@@ -514,7 +521,8 @@ async function addBooking(env, c, session, slot, f, back, sec) {
   if (!r.ok) return refuse(r.reason === "email" ? AT.desk.eDup : AT.desk.eTaken, r.reason === "email" ? "email" : "");
   // A session that is already over is written down for the record: there is nothing to confirm to the person.
   const over = date === today && hhmmToMin(time) + SESSION_MINUTES <= hhmmToMin(c.nowTime);
-  if (!b.email || !relayOn(env) || over) return back("add-plain", date, qp({ a: b.name }));
+  if (over) return back("add-over", date, qp({ a: b.name }));
+  if (!b.email || !relayOn(env)) return back("add-plain", date, qp({ a: b.name }));
   const res = await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, b, { code: await D.bookingCode(db, b), instant: true, quest: await D.questForPerson(db, b, reg) }) });
   return res.ok ? back("add-ok", date, qp({ a: b.name, x: b.email })) : back("add-fail", date, qp({ a: b.name, x: b.email, e: res.error }));
 }
@@ -1080,6 +1088,8 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
       if (mark && started) btns.push(`<button name="do" value="attended:${esc(b.id)}" class="${b.status === "attended" ? "on" : "plain"}" aria-pressed="${b.status === "attended"}">${esc(AT.day.attended)}</button>`, `<button name="do" value="noshow:${esc(b.id)}" class="${b.status === "noshow" ? "on" : "plain"}" aria-pressed="${b.status === "noshow"}">${esc(AT.day.noshow)}</button>`);
       else if (mark) btns.push(`<span class="wait">${esc(AT.day.notStarted)}</span>`);
       if (b.status === "confirmed" && b.date >= today) btns.push(`<a class="btn-link" href="${esc(`${href(view.month, d)}${sq(view.s)}&mv=${b.id}#desk`)}">${esc(AT.desk.move)}<span class="sr-only"> ${esc(b.name)}</span></a>`);
+      // Nobody writes to this person: the slip has the slot and the code that opens the booking.
+      if (b.status === "confirmed" && b.date >= today && (!relay || !b.email)) btns.push(`<a class="btn-link" href="/admin/slip?id=${esc(b.id)}">${esc(AT.print.slip)}<span class="sr-only"> ${esc(b.name)}</span></a>`);
       if (b.status === "noshow" && relay && b.email)
         btns.push(`<details class="confirm"><summary>${esc(AT.day.rebookSummary)}</summary><div class="confirm-box"><p>${AT.day.rebookTextHtml(esc(b.name))}</p>${noteBox(b)}<button name="do" value="rebook:${esc(b.id)}" class="plain">${esc(AT.day.rebookSend)}</button></div></details>`);
       if (b.status === "pending" && relay) btns.push(`<button name="do" value="resend:${esc(b.id)}" class="plain">${esc(AT.day.resend)}</button>`);
@@ -1124,7 +1134,7 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
     const openAll = new Set(await D.openDays(db, today, horizon));
     const takenAll = await D.takenSlots(db, today, horizon);
     const free = (await D.slotsBetween(db, today, horizon)).filter((s) => openAll.has(s.date) && !takenAll.has(`${s.date}T${s.time}`) && !slotStarted(s.date, s.time, today, c.nowTime));
-    const groups = [...new Set(free.map((s) => s.date))].map((day) => `<optgroup label="${esc(prettyDay(day))}">${free.filter((s) => s.date === day).map((s) => `<option value="${s.date}T${s.time}">${esc(`${dayMonth(day)}, ${range(s.time)}`)}${inBrk(s.time) ? ` (${esc(DK.inBreak)})` : ""}</option>`).join("")}</optgroup>`).join("");
+    const groups = [...new Set(free.map((s) => s.date))].map((day) => `<optgroup label="${esc(prettyDay(day))}">${free.filter((s) => s.date === day).map((s) => `<option value="${s.date}T${s.time}">${esc(`${WEEKDAYS[(weekday(day) + 6) % 7][0]} ${dayMonth(day)}, ${range(s.time)}`)}${inBrk(s.time) ? ` (${esc(DK.inBreak)})` : ""}</option>`).join("")}</optgroup>`).join("");
     desk = `<section class="desk" id="desk" aria-labelledby="desk-title"><h3 id="desk-title">${esc(DK.moveTitle)}${esc(mv.name)}</h3><p>${esc(DK.moveNow)}<strong>${esc(prettyDay(mv.date))}, ${range(mv.time)}</strong></p>
 ${groups ? `<form method="post" action="/admin/do">${hid(csrf, view)}<input type="hidden" name="move_from" value="${mv.date}T${mv.time}">
 <p class="field"><label for="move-to">${esc(DK.moveTo)}</label><select id="move-to" name="move_to" required>${groups}</select></p>

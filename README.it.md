@@ -25,17 +25,24 @@ Sessioni di qualsiasi durata, con orari di inizio fissi scelti da te (per esempi
 
 ## Provalo in cinque minuti
 
-Sul tuo computer, con [Node.js](https://nodejs.org) 22 o successivo. Niente da installare, nessun account, niente va online:
+Serve solo [Node.js](https://nodejs.org) 22 o successivo, che si installa come un programma qualsiasi. Nessun account, niente va online.
+
+1. Scarica Approdo: [approdo-main.zip](https://github.com/nerln/approdo/archive/refs/heads/main.zip), e aprilo (oppure `git clone https://github.com/nerln/approdo`).
+2. Apri un terminale nella cartella che ne esce. Sul Mac: tasto destro sulla cartella, Servizi, "Nuovo terminale alla cartella". Su Windows: apri la cartella, scrivi `powershell` nella barra dell'indirizzo e premi Invio.
+3. Scrivi:
 
 ```
-git clone https://github.com/nerln/approdo
-cd approdo
 node scripts/preview.mjs --demo
 ```
 
 Scrive l'indirizzo della pagina di prenotazione, quello del pannello e una password. Le persone e le prenotazioni sono
 inventate, e l'orologio del sito è messo a metà di una giornata di lavoro: puoi segnare chi è venuto, annullare, spostare,
 esportare e stampare. Quando lo fermi con Ctrl+C si dimentica tutto. [Altri modi di provarlo](#provare-in-locale-senza-cloudflare).
+
+## Novità della 0.7.1
+
+- **Un biglietto da consegnare** a chi non riceve e-mail: il turno, il luogo e un codice QR che apre la sua prenotazione. Le stesse parole si possono copiare in un messaggio.
+- **Informativa e consenso che seguono le tue impostazioni:** con le e-mail spente non promettono e-mail; con un questionario nominano il sito su cui sta, e il foglio di consenso ha una riga per il codice partecipante.
 
 ## Novità della 0.7.0
 
@@ -85,7 +92,7 @@ pannello (Impostazioni) dice sempre se il conteggio è attivo o spento e quando 
    è responsabile dei dati), `contactEmail` (un indirizzo del gruppo), `place` (dove ricevi i partecipanti, in ogni lingua),
    `sessionMinutes`, `slotMinutes` e `defaultTimes` (durata e orari di inizio), `timeZone` (l'esempio dice `Europe/Rome`), `languages` e
    `adminLanguage` (l'esempio ha le pagine in italiano e inglese e il pannello in italiano) e `studyName` (come chiami il tuo studio, per
-   esempio "studio sulla lettura"). Se togli una lingua da `languages`, togli anche i suoi testi da `texts`: se lo dimentichi il sito si ferma e nomina la riga. `baseUrl` non serve: il sito usa l'indirizzo con cui lo si visita. Poi **Commit changes**.
+   esempio "studio sulla lettura"). Se togli una lingua da `languages`, togli anche i suoi testi da `texts`: se lo dimentichi il sito si ferma e nomina la riga. La descrizione del tuo studio si scrive dopo, nel pannello (Studi) o in `texts` ([docs/testi.md](docs/testi.md)): finché non lo fai, la pagina dice che cosa si farà con parole generiche. `baseUrl` non serve: il sito usa l'indirizzo con cui lo si visita. Poi **Commit changes**.
    **Finché i valori d'esempio (Lab Esempio, Nome Cognome, studio@example.org, Via Esempio...) non sono stati sostituiti, il
    sito mostra "Questo sito non è ancora configurato" al posto del modulo e non accetta prenotazioni**: è voluto, perché nessun
    partecipante prenoti un laboratorio che non esiste. **Come vedere che la modifica ha funzionato:** aspetta uno o due minuti
@@ -318,7 +325,7 @@ accessibile di ogni cella dice il giorno della settimana.
 - **Annullare.** Dal pannello puoi annullare una prenotazione scrivendo un messaggio facoltativo (500 caratteri) per la persona;
   il pannello ti dice se l'e-mail è partita. Se non è partita (o le e-mail sono spente), fra le prenotazioni annullate di quel giorno c'è un link che apre il messaggio già scritto nel tuo programma di posta.
 - **Prenotare per qualcuno.** Su un turno libero di un giorno aperto, «Prenota per qualcuno» chiede un nome e, se ce l'hai, un'e-mail. Confermi che la persona
-  rispetta i requisiti e accetta le condizioni; la prenotazione vale subito. Senza e-mail non parte mai niente, e il pannello ti ricorda di avvisare tu la persona. Non c'è preavviso minimo: chi è alla porta si può prenotare adesso.
+  rispetta i requisiti e accetta le condizioni; la prenotazione vale subito. Senza e-mail non parte mai niente: accanto alla prenotazione c'è un «Biglietto da consegnare», da stampare o da copiare in un messaggio, con il turno e un codice QR che apre la prenotazione (calendario, annullamento, questionario). Non c'è preavviso minimo: chi è alla porta si può prenotare adesso.
 - **Spostare una prenotazione.** «Sposta», accanto a una prenotazione confermata, elenca i turni liberi. La persona riceve un'e-mail con il turno vecchio e quello nuovo, il link per il calendario e, se lo scrivi, il tuo messaggio; i link che aveva già continuano a funzionare.
 - **Questionario online.** Nel modulo dello studio, l'indirizzo di un questionario (Sestante, LimeSurvey, Qualtrics o un altro) e quando la persona lo riceve: alla conferma della prenotazione, o quando segni «Presente». Con `{code}` nell'indirizzo ogni persona ha un codice partecipante casuale, che vedi accanto alla prenotazione. Un indirizzo del tuo computer (`http://127.0.0.1`) resta nel pannello. [Come funziona, e che cosa cambia per la privacy](docs/studi.md#il-questionario-online).
 - **Locandina e biglietti.** Studi, «Locandina e biglietti»: una locandina A4 e un foglio con otto biglietti da ritagliare, in ogni lingua, con il codice QR della pagina di prenotazione.
@@ -478,8 +485,8 @@ I test:
 | `npm run test:all` | i tre comandi sopra, uno dopo l'altro |
 | `node scripts/test.mjs site.config.js --suite test-generic` | la **tua** configurazione |
 
-Ognuno lavora su una copia temporanea e non modifica i tuoi file. Per stampare il cartello con il QR code: `npm install` e
-`npm run qr -- https://il-tuo-sito/`.
+Ognuno lavora su una copia temporanea e non modifica i tuoi file. La locandina con il codice QR si stampa dal pannello (Studi, «Locandina e biglietti»). Dal
+terminale ce n'è anche una semplice: `npm install` e `npm run qr -- https://il-tuo-sito/`.
 
 ## Self-hosting, su un server tuo
 

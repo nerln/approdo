@@ -185,7 +185,7 @@ the study lists the codes already given, one per line and without names, to copy
 in the booking, and you can tell whose answers they are: they are **pseudonymous, not anonymous**. The code is deleted with the booking,
 `bookingRetentionDays` days after the slot, and only the list of used codes is left. **The e-mails stay, though**: the confirmation, the reminder and the
 e-mail of after the session carry the personal link to the address of the person, and a copy is in the sent mail of the study's account until you delete it.
-The built-in privacy text says both things by itself; if you wrote your own, the paragraph is added at the end. The built-in consent sheet says so too; if you
+The built-in privacy text says both things by itself, and names the site of the questionnaire among the services used; if you wrote your own, the paragraph is added at the end. The built-in consent sheet says so too; if you
 wrote the part about how the data are kept and it does not say that the answers are pseudonymous, the editor of the sheet warns you. If you take `{code}` out
 of the address, these texts stay while there are bookings with a code. The CSV of the bookings does not contain the code, because that file stays on your
 computer after the deletion.

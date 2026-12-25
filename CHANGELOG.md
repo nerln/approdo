@@ -2,6 +2,18 @@
 
 How to update, and what each version asks of you: [docs/en/aggiornare.md](docs/en/aggiornare.md).
 
+## 0.7.1
+
+From a second newcomer, who came from the website and recruits people in a corridor:
+
+- "Slip to hand over", beside the booking of a person who gets no e-mail: the slot, the place and a QR code that opens the booking (calendar, cancellation, questionnaire), and the same words to copy into a message.
+- With the e-mails off, the built-in privacy text no longer says that a confirmation and a reminder are sent, nor that sent e-mails are kept.
+- With an online questionnaire, the built-in privacy text names the site it is on, and the consent sheet has a line for the participant code when there is one.
+- Moving a booking or booking for someone without an e-mail is no longer shown as an error. The list of free slots names the day of the week. The dashboard says "Booking code", to tell it from the questionnaire code.
+- The five-minute path in the README also works for people who do not use git, and starts without a warning about an experimental module. When the port is taken, the preview says so in one line.
+
+Nothing changes in the database.
+
 ## 0.7.0
 
 - **Book a slot for someone.** A person asks you face to face or by phone: open the day, press "Book for someone" on a free slot and type the name. The e-mail address is optional.

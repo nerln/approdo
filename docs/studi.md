@@ -173,7 +173,7 @@ studio c'è l'elenco dei codici già assegnati, uno per riga e senza nomi, da co
 `{code}` il codice sta nella prenotazione, e tu puoi sapere di chi sono le risposte: sono **pseudonime, non anonime**. Il codice si cancella con la
 prenotazione, `bookingRetentionDays` giorni dopo il turno, e resta solo l'elenco dei codici usati. **Le e-mail però restano**: la conferma, il promemoria e
 l'e-mail di dopo la sessione portano il link personale all'indirizzo della persona, e una copia sta nella posta inviata dell'account dello studio finché non
-la cancelli tu. L'informativa di serie dice tutte e due le cose da sola; se hai scritto la tua, il paragrafo si aggiunge in fondo. Lo dice anche il foglio di
+la cancelli tu. L'informativa di serie dice tutte e due le cose da sola, e nomina il sito del questionario fra i servizi usati; se hai scritto la tua, il paragrafo si aggiunge in fondo. Lo dice anche il foglio di
 consenso di serie; se la parte sulla conservazione l'hai scritta tu e non dice che le risposte sono pseudonime, l'editor del foglio ti avvisa. Se togli `{code}`
 dall'indirizzo, questi testi restano finché esistono prenotazioni con un codice. Il CSV delle prenotazioni non contiene il codice, perché quel file resta sul
 tuo computer anche dopo la cancellazione.

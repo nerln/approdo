@@ -12,6 +12,8 @@ passi, a mano.
 
 ## Che cosa cambia tra una versione e l'altra
 
+- **0.7.1.** Dalla 0.7.0 non c'è nessun passo sul database. L'informativa di serie cambia da sola: con le e-mail spente non parla più di e-mail inviate, e se uno studio ha un questionario
+  online nomina il sito su cui sta. Se hai scritto un testo tuo, controllalo tu.
 - **0.7.0.** Il database passa da solo alla versione 4 dello schema, alla prima visita: tre colonne in più nelle prenotazioni e una tabella per i codici dei
   questionari. Nessun comando da lanciare; prima di aggiornare un sito con prenotazioni vere fai comunque una copia del database con
   `npx wrangler d1 export <nome-del-database> --remote --output copia.sql` (il file contiene nomi ed e-mail: cancellalo quando non serve più). Che cosa cambia da solo:

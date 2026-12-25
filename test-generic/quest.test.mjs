@@ -259,3 +259,22 @@ test("two presses on Attended at the same moment send one e-mail; a failed one c
 test("an address copied from a browser, with the braces as %7B and %7D, is understood", () => {
   assert.equal(questUrl("https://q.example.org/?c=%7Bcode%7D&l=%7blang%7d"), "https://q.example.org/?c={code}&l={lang}");
 });
+
+test("the privacy page names the site of the questionnaire, and only when people are sent to it", async () => {
+  for (const l of LANGS) {
+    const page = async (env) => text(await call(env, req(`/privacidad?lang=${l}`)));
+    const li = T[l].privacyQuestHost.replace("{host}", "q.example.org");
+    const env = await withQuest({ url: URL1, when: "booked", shape: "A123" });
+    const own = !/<li>(Cloudflare|La web y su base|The website and its database|Il sito e il suo database)/.test(T[l].privacy);
+    assert.equal((await page(env)).includes(li), !own, l);
+    assert.equal((await page({ ...env, SELF_HOSTED: true })).includes(li), !own, `${l}: own server`);
+    assert.ok(!(await page(await withQuest({ url: "http://127.0.0.1:8780/", when: "booked", shape: "A123" }))).includes("127.0.0.1"));
+    assert.ok(!(await page(await withQuest(undefined))).includes(T[l].privacyQuestHost.replace("<li>{host}: ", "")));
+  }
+});
+
+test("the consent sheet has a line for the participant code when there is one", async () => {
+  const sheet = async (quest) => { const env = await withQuest(quest); const s = await adminSession(env); return text(await call(env, req(`/admin/consent?study=study1&lang=${LANGS[0]}`, { cookie: s.cookie }))); };
+  assert.ok((await sheet({ url: URL1, when: "booked", shape: "A123" })).includes("sheet-code"));
+  assert.ok(!(await sheet({ url: "https://q.example.org/", when: "booked", shape: "A123" })).includes("sheet-code"));
+});

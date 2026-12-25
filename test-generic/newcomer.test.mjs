@@ -97,3 +97,15 @@ test("preview.mjs --demo shows a working day: sessions done, one to mark, others
     assert.match(page, /name="slot"/, "the booking form is there even with the example configuration");
   } finally { child.kill(); }
 });
+
+test("preview.mjs on a port that is taken says so in one line, with the command for another port", async () => {
+  const { createServer } = await import("node:net");
+  const taken = createServer(); await new Promise((r) => taken.listen(0, "127.0.0.1", r));
+  const { port } = taken.address();
+  const child = spawn(process.execPath, ["scripts/preview.mjs", String(port), "--demo"], { cwd: root, stdio: ["ignore", "ignore", "pipe"] });
+  let err = ""; child.stderr.on("data", (d) => { err += d; });
+  const status = await new Promise((r) => child.on("close", r));
+  taken.close();
+  assert.equal(status, 1);
+  assert.ok(err.includes(`preview.mjs ${port + 1} --demo`) && !/\n\s+at /.test(err), err);
+});

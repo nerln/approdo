@@ -175,6 +175,33 @@ test("nobody is booked from the desk while the site holds the sample values, and
   const late = new Date(`${DAY}T22:30:00Z`);
   const s2 = await adminSession(env, late);
   const r = await call(env, req("/admin/do", { method: "POST", cookie: s2.cookie, fields: { csrf: s2.csrf, do: `add:${DAY}T${T0}`, day: DAY, ...who } }), late, m.fn);
-  if (code(r) !== "bad-date") assert.equal(code(r), "add-plain");
+  if (code(r) !== "bad-date") assert.equal(code(r), "add-over");
   assert.equal(m.calls.length, 0);
+});
+
+test("the slip for a person without e-mail: the slot, a code that opens the booking, the message to copy; only for who is signed in", async () => {
+  const { qrSvg } = await import("../src/qr.js");
+  const { T } = await import("../src/i18n.js");
+  const { BASE, LANGS } = await import("./helpers.mjs");
+  for (const lang of LANGS) {
+    const { env, s } = await ready(RELAY);
+    await post(env, s, `add:${DAY}T${T0}`, { ...who, bk_name: "A <b>", bk_email: "", bk_lang: lang }).catch(() => {});
+    await post(env, s, `add:${DAY}T${T0}`, { ...who, bk_email: "", bk_lang: lang });
+    await post(env, s, `add:${DAY}T${T1}`, { ...who, bk_name: "Bo", bk_email: "bo@example.org" }, { fetchFn: relay().fn });
+    const [a, b] = rows(env).sort((x, y) => x.time.localeCompare(y.time));
+    const panel = await adminGet(env, s, `?day=${DAY}`);
+    assert.ok(panel.includes(`/admin/slip?id=${a.id}`) && !panel.includes(`/admin/slip?id=${b.id}`), "only where no e-mail goes");
+    const get = (id, cookie = s.cookie) => call(env, req(`/admin/slip?id=${id}`, { cookie }));
+    const r = await get(a.id), h = await r.text();
+    assert.equal(r.status, 200);
+    const url = `${BASE}/c/${a.token}?lang=${lang}`;
+    assert.ok(h.includes(qrSvg(url, T[lang].slipH)), "the code opens this booking");
+    assert.ok(new RegExp(`<textarea[^>]*>[^<]*Ada[^<]*${T0}[^<]*/c/${a.token}`).test(h), "and so does the message");
+    assert.ok(!h.includes(T[lang].slipQuest), "no questionnaire, no word about it");
+    assert.equal((await call(env, req(`/c/${a.token}?lang=${lang}`))).status, 200);
+    assert.equal((await get("nope")).status, 404);
+    assert.equal((await call(env, req(`/admin/slip?id=${a.id}`))).status, 303);
+    await D.cancelBooking(env.DB, a.id, "lab");
+    assert.equal((await get(a.id)).status, 404, "a cancelled booking has no slip");
+  }
 });

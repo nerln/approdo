@@ -22,6 +22,9 @@ import { nowLocal, addDays, weekday, localToUtc, DEFAULT_TIMES } from "../src/sl
 import { emailKey } from "../src/util.js";
 import { LANGS } from "../src/config.js";
 
+// node:sqlite prints a warning that means nothing to whoever is trying the site.
+process.removeAllListeners("warning");
+
 // Arguments: an optional port, and --now <ISO date-time> for a fixed clock.
 const argv = process.argv.slice(2);
 let PORT = 8799;
@@ -102,6 +105,10 @@ createServer(async (req, res) => {
   r.headers.forEach((v, k) => { if (k !== "strict-transport-security") out[k] = v; });
   res.writeHead(r.status, out);
   res.end(Buffer.from(await r.arrayBuffer()));
+}).on("error", (e) => {
+  if (e.code !== "EADDRINUSE") throw e;
+  console.error(`Port ${PORT} is already in use, perhaps by another preview that is still open. Close it, or choose another port: node scripts/preview.mjs ${PORT + 1}${DEMO ? " --demo" : ""}`);
+  process.exit(1);
 }).listen(PORT, "127.0.0.1", () => {
   console.log(`Preview running at http://localhost:${PORT}`);
   console.log(`Admin panel:       http://localhost:${PORT}/admin`);
