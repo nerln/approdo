@@ -1,6 +1,14 @@
 // Optional improvement of the month calendar: shift-click ticks a range of days, the weekday boxes tick straight away and the count of
 // ticked days is live. Without this file everything works the same: the ticks go to the server in one form and the weekday boxes are a
 // GET form that comes back with those days already ticked.
+// On a narrow screen the panel of the day is far below the calendar: after a tap on a day the page goes there. Not when there is a message
+// to read at the top, nor when the address asks for a place of its own.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var title = document.getElementById("day-title"), cal = document.getElementById("cal-form");
+  if (!title || !cal || !q.get("day") || q.get("m") || location.hash) return;
+  if (title.getBoundingClientRect().top > cal.getBoundingClientRect().bottom) title.scrollIntoView();
+})();
 (function () {
   var form = document.getElementById("cal-form");
   if (!form) return;

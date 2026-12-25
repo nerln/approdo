@@ -7,6 +7,7 @@
 import { C, LANGS, KNOWN_LANGS, ADMIN_LANGS, declarationsFor } from "./config.js";
 import { T } from "./i18n.js";
 import { textsFor } from "./admin_texts.js";
+import { parseQuest } from "./quest.js";
 
 // Limits of what the researcher STORES (a text left as the built-in one is stored as empty and has no limit).
 export const LIMITS = Object.freeze({ name: 60, target: 9999, outside: 9999, title: 160, lead: 1200, does: 2000, req: 300, reqs: 20 });
@@ -113,6 +114,7 @@ export function parseStored(text) {
   }
   const d = isObj(o.declarations) ? o.declarations : {};
   const consent = parseConsent(o.consent);
+  const quest = parseQuest(o.quest);
   return {
     name: oneLine(o.name).slice(0, LIMITS.name),
     target: Number.isInteger(o.target) && o.target >= 1 && o.target <= LIMITS.target ? o.target : null,
@@ -122,16 +124,18 @@ export function parseStored(text) {
     ...(PUBLIC_STATES.includes(o.publicState) ? { publicState: o.publicState } : {}),
     texts,
     ...(consent ? { consent } : {}),
+    ...(quest ? { quest } : {}),
   };
 }
 // What is written to the database: only the known keys, in a fixed order.
 export function serialize(s) {
   const consent = parseConsent(s.consent);
-  return JSON.stringify({ name: s.name, target: s.target, archived: s.archived, ...(s.outside > 0 ? { outside: s.outside } : {}), declarations: { epilepsy: !!s.declarations.epilepsy, vestibular: !!s.declarations.vestibular }, ...(PUBLIC_STATES.includes(s.publicState) ? { publicState: s.publicState } : {}), texts: s.texts, ...(consent ? { consent } : {}) });
+  const quest = parseQuest(s.quest);
+  return JSON.stringify({ name: s.name, target: s.target, archived: s.archived, ...(s.outside > 0 ? { outside: s.outside } : {}), declarations: { epilepsy: !!s.declarations.epilepsy, vestibular: !!s.declarations.vestibular }, ...(PUBLIC_STATES.includes(s.publicState) ? { publicState: s.publicState } : {}), texts: s.texts, ...(consent ? { consent } : {}), ...(quest ? { quest } : {}) });
 }
 // The data of a view, to be written back (with the given changes).
 // outside is carried like every other key: an unrelated save must never drop the number the researcher typed.
-export const dataOf = (x, over = {}) => ({ name: x.name, target: x.target, archived: x.archived, outside: x.outside, declarations: x.declarations, publicState: x.publicState, texts: x.texts, consent: x.consent, ...over });
+export const dataOf = (x, over = {}) => ({ name: x.name, target: x.target, archived: x.archived, outside: x.outside, declarations: x.declarations, publicState: x.publicState, texts: x.texts, consent: x.consent, quest: x.quest, ...over });
 
 // The study as the rest of the code sees it. raw: the JSON exactly as stored (what an update compares against, see updateStudy in src/db.js).
 export const toView = (id, position, data, updatedAt = "", raw = "") => ({ id, position, updatedAt, raw, ...data, name: data.name || id });
@@ -221,7 +225,7 @@ export const nameTaken = (reg, id, name) => reg.studies.some((x) => x.id !== id 
 // long is refused, so what is saved is what the researcher wrote. A text equal to the one the page shows anyway (the fallback, after
 // normalising line endings and the whitespace around it) is stored as empty, and so is a public state equal to the automatic one: the
 // first save changes nothing the researcher did not change. The limits apply to what is stored.
-// error: "name" | "name-dup" | "target" | "outside" | "long" | "reqs".
+// error: "name" | "name-dup" | "target" | "outside" | "quest" | "long" | "reqs".
 export function studyFromForm(f, current, reg) {
   const get = (k) => String(f.get(k) ?? "");
   const name = oneLine(get("name"));
@@ -244,6 +248,16 @@ export function studyFromForm(f, current, reg) {
     // the researcher did not touch it, so the current value stays and a "+1" made meanwhile is not undone.
     const was = f.get("outside_was");
     if (was === null || was === undefined || parseOutside(was) !== parsed) outside = parsed;
+  }
+  // The questionnaire: a form that does not send the field leaves it as it is; an empty address removes it.
+  let quest = current.quest;
+  const sentQuest = f.get("quest_url");
+  if (sentQuest !== null && sentQuest !== undefined) {
+    quest = undefined;
+    if (String(sentQuest).trim() !== "") {
+      quest = parseQuest({ url: sentQuest, when: get("quest_when"), shape: get("quest_shape") });
+      if (!quest) return { error: "quest", field: "quest_url" };
+    }
   }
   const texts = {};
   for (const l of LANGS) {
@@ -272,7 +286,7 @@ export function studyFromForm(f, current, reg) {
   let publicState = current.publicState;
   const sent = get("public_state");
   if (PUBLIC_STATES.includes(sent)) publicState = isSeededId(current.id) && sent === autoPublicState(current, reg) ? undefined : sent;
-  return { data: { name, target, archived: current.archived, outside, declarations: { epilepsy: get("epilepsy") === "1", vestibular: get("vestibular") === "1" }, publicState, texts, consent: current.consent } };
+  return { data: { name, target, archived: current.archived, outside, declarations: { epilepsy: get("epilepsy") === "1", vestibular: get("vestibular") === "1" }, publicState, texts, consent: current.consent, quest } };
 }
 
 // ---- progress ---------------------------------------------------------------------------------------------------------------------

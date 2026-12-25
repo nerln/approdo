@@ -100,7 +100,7 @@ button:disabled{opacity:.55;box-shadow:none}
 .surface>h2:first-child,.surface>h3:first-child{margin-top:0}
 .surface h2{font-size:24px}
 .sec-title{margin:8px 0 18px;font-size:30px}
-.adm-stack{display:grid;gap:24px;max-width:1100px}
+.adm-stack{display:grid;gap:24px}
 
 /* forms */
 .field{margin:0 0 18px;min-width:0}
@@ -253,6 +253,13 @@ details.confirm{display:inline-block;border:0}
 details.confirm>summary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 12px;list-style:none;border:1px solid var(--danger);color:var(--danger);border-radius:4px;font-weight:650;font-size:12px;background:transparent}
 details.confirm>summary::-webkit-details-marker{display:none}
 details.confirm[open]>summary{background:var(--danger-bg)}
+/* the researcher's desk: booking for someone and moving a booking, above the slots of the day */
+.desk{margin:0 0 22px;padding:18px;border:1px solid var(--line-strong);border-left:4px solid var(--accent-strong)}
+.desk h3{margin:0 0 8px}
+.desk input[type=text],.desk input[type=email],.desk select,.desk textarea{width:100%}
+.desk .btnrow{margin-bottom:0}
+.sr-act .btn-link{font-size:12px}
+.no-addr{font-style:italic}
 .confirm-box{margin-top:6px;padding:14px;border:1px solid var(--danger);border-radius:4px;background:var(--danger-bg);color:var(--danger);max-width:20rem;text-align:left;font-size:13px}
 .confirm-box p{margin:0 0 8px}
 .confirm-box label,.confirm-box textarea{color:var(--ink)}
@@ -320,7 +327,10 @@ details.pattern>summary{cursor:pointer;min-height:44px;display:flex;align-items:
 .wd-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
 .wd{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid var(--line-strong);border-radius:3px;font-size:13px;cursor:pointer}
 .wd input{width:18px;height:18px;margin:0;accent-color:var(--accent-strong)}
-.bulk-bar{position:sticky;bottom:0;z-index:2;margin-top:12px;padding:12px 0 10px;background:var(--paper);border-top:1px solid var(--line-strong)}
+/* the bar follows the page only while days are ticked: otherwise it would cover the last weeks for nothing */
+.cal-form:has(input[name=d]:checked) .bulk-bar{position:sticky;bottom:0;z-index:2}
+.cal-form:has(input[name=d]:checked) .bulk-help{display:none}
+.bulk-bar{margin-top:12px;padding:12px 0 10px;background:var(--paper);border-top:1px solid var(--line-strong)}
 .bulk-bar p{margin:0}
 .bulk-title{font-weight:650;font-size:14px}
 .bulk-count{margin:2px 0 8px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}

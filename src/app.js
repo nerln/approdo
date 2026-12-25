@@ -5,6 +5,7 @@ import { signForm, checkForm } from "./auth.js";
 import { handleAdmin } from "./admin.js";
 import { relayOn, sendLogged, sendReminders, tplConfirmRequest, tplConfirmed, tplAdmin, adminEmail, buildIcs, baseUrl, MAIL_DAY_MAX, MAIL_ADMIN_SKIP } from "./mail.js";
 import * as P from "./pages.js";
+import { hasCodes } from "./quest.js";
 import { T, langCtx, lk, mailText } from "./i18n.js";
 import { C, LANGS, normLang } from "./config.js";
 import { ownTitle, usesConfigNames } from "./studies.js";
@@ -119,7 +120,7 @@ async function route(request, env, c, url, path, L) {
     return new Response(null, { status: 302, headers: { location: `/?lang=${path.slice(1)}`, "cache-control": "no-store" } });
   if (path === "/" && m === "GET") return renderIndex(env, c, L, { values: { study: url.searchParams.get("study") || "" } });
   if (path === "/condiciones" && m === "GET") return html(P.termsPage(env, L));
-  if (path === "/privacidad" && m === "GET") return html(P.privacyPage(env, L, { instant: await instantMode(env, c) }));
+  if (path === "/privacidad" && m === "GET") return html(P.privacyPage(env, L, { instant: await instantMode(env, c), questCode: (await D.getRegistry(c.db)).studies.some(hasCodes) }));
   if (path === "/reservar") return m === "POST" ? book(request, env, c, L) : new Response(null, { status: 303, headers: { location: lk(L, "/") } });
   if (path === "/gestionar") return manage(request, env, c, L);
   if (path === "/baja") return unsubscribe(request, env, c, L);
@@ -347,12 +348,12 @@ async function book(request, env, c, L) {
   if (instant) {
     const code = await D.bookingCode(db, b);
     // Si el correo falla la reserva sigue confirmada: la página siguiente tiene todo lo necesario.
-    const res = await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, b, { code, instant: true }) });
+    const res = await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, b, { code, instant: true, quest: await D.questForPerson(db, b) }) });
     if (!res.ok) await D.setSetting(db, "mail_fail_last", JSON.stringify({ at: c.now.toISOString(), error: scrubErr(res.error) }));
     if ((await mails24h(c)) < MAIL_ADMIN_SKIP) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "confirmed", await withStudyLabel(c.db, b), await D.getAdminLang(c.db)) });
     const listed = await onList(db, b);
     // Sin el código en la página: solo va en el correo, para que escribirlo o pulsar su botón demuestre que el correo llega.
-    return html(P.bookedPage(env, L, b, { justConfirmed: true, mailFailed: !res.ok, onList: listed, listLater: values.future === "1" && !listed, verifyHint: res.ok, instant: true, studyTitle: await studyTitleFor(db, b, L.lang) }));
+    return html(P.bookedPage(env, L, b, { justConfirmed: true, mailFailed: !res.ok, onList: listed, listLater: values.future === "1" && !listed, verifyHint: res.ok, instant: true, studyTitle: await studyTitleFor(db, b, L.lang), quest: await D.questForPerson(db, b) }));
   }
 
   if (useRelay) {
@@ -366,7 +367,7 @@ async function book(request, env, c, L) {
     }
     return html(P.pendingPage(env, L, b.email, b, { formToken: await signForm(db, nowMs, "manage") }));
   }
-  return html(P.bookedPage(env, L, b, { code: await D.bookingCode(db, b), onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, L.lang) }));
+  return html(P.bookedPage(env, L, b, { code: await D.bookingCode(db, b), onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, L.lang), quest: await D.questForPerson(db, b) }));
 }
 
 // The notice to the researcher names the study only when the studies come from the panel and there is more than one: by its own public
@@ -404,7 +405,7 @@ async function confirmNow(env, c, b) {
   let mailFailed = false;
   if (relayOn(env)) {
     // Si el correo falla la reserva sigue confirmada: el fallo queda en el registro de correos.
-    mailFailed = !(await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, fresh, { code }) })).ok;
+    mailFailed = !(await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, fresh, { code, quest: await D.questForPerson(c.db, fresh) }) })).ok;
     if ((await mails24h(c)) < MAIL_ADMIN_SKIP) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "confirmed", await withStudyLabel(c.db, fresh), await D.getAdminLang(c.db)) });
   }
   return { fresh, mailFailed, code };
@@ -427,19 +428,19 @@ async function confirm(env, c, b, method, L, k = "") {
   const confirmed = b.status === "confirmed" || b.status === "attended";
   if (method === "POST") {
     const r = await confirmNow(env, c, b);
-    if (r) return html(P.bookedPage(env, L, r.fresh, { justConfirmed: true, mailFailed: r.mailFailed, code: r.code, onList: await onList(c.db, b), studyTitle: await studyTitleFor(c.db, b, L.lang) }));
+    if (r) return html(P.bookedPage(env, L, r.fresh, { justConfirmed: true, mailFailed: r.mailFailed, code: r.code, onList: await onList(c.db, b), studyTitle: await studyTitleFor(c.db, b, L.lang), quest: await D.questForPerson(c.db, r.fresh) }));
     if (typed && confirmed && !b.verified_at) {
       const vk = "cv:" + (await hmacHex(await D.getKey(c.db), "verify:" + b.token)).slice(0, 32);
       await D.addHit(c.db, "rate_limit", vk, c.nowMs);
       if ((await D.countSince(c.db, "rate_limit", vk, c.nowMs - VERIFY_WINDOW_MS)) > VERIFY_MAX) return html(P.messagePage(env, L, T[L.lang].rateTitle, T[L.lang].errCodeRate), 429);
       if (safeEqual(typed, await D.bookingCode(c.db, b)) && (await verifyNow(c, b)))
-        return html(P.bookedPage(env, L, { ...b, verified_at: c.now.toISOString() }, { justConfirmed: true, verifiedNow: true, code: typed, onList: await onList(c.db, b), studyTitle: await studyTitleFor(c.db, b, L.lang) }));
+        return html(P.bookedPage(env, L, { ...b, verified_at: c.now.toISOString() }, { justConfirmed: true, verifiedNow: true, code: typed, onList: await onList(c.db, b), studyTitle: await studyTitleFor(c.db, b, L.lang), quest: await D.questForPerson(c.db, b) }));
     }
   } else if (method !== "GET") {
     return new Response(null, { status: 405 });
   }
   const live = b.status === "pending" && b.expires_at >= c.now.toISOString() ? "pending" : confirmed ? (typed && !b.verified_at && method === "GET" ? "verify" : "confirmed") : "gone";
-  return html(P.confirmPage(env, L, b, live, { k: typed || "", studyTitle: await studyTitleFor(c.db, b, L.lang) }), live === "gone" ? 410 : 200);
+  return html(P.confirmPage(env, L, b, live, { k: typed || "", studyTitle: await studyTitleFor(c.db, b, L.lang), quest: await D.questForPerson(c.db, b) }), live === "gone" ? 410 : 200);
 }
 
 // ---- gestionar con el codigo de 6 cifras -------------------------------------------
@@ -486,7 +487,13 @@ async function manage(request, env, c, L) {
   const b = key && EMAIL_RE.test(email) ? await D.liveBookingByEmail(db, key, c.now.toISOString()) : null;
   const typed = D.parseCode(get("code"));
   const real = b ? await D.bookingCode(db, b) : "";
-  if (!b || !typed || !safeEqual(typed, real)) return formPage({ email, error: S.errCode }, 400);
+  if (!b || !typed || !safeEqual(typed, real)) {
+    // The right code of a booking that was cancelled: say so. Only whoever has the code can see this, so it tells nobody else anything.
+    // Not when the person has a newer booking: the answer would read as if that one were lost.
+    const gone = !b && typed && key && EMAIL_RE.test(email) ? await D.cancelledByEmail(db, key) : null;
+    if (gone && safeEqual(typed, await D.bookingCode(db, gone))) return html(P.gonePage(env, L, S.manageCancelled), 410);
+    return formPage({ email, error: S.errCode }, 400);
+  }
   // Acierto: se devuelve el intento reservado.
   await D.dropHit(db, "rate_limit", ck, nowMs);
   await D.dropHit(db, "rate_limit", ca, nowMs);
@@ -496,12 +503,13 @@ async function manage(request, env, c, L) {
   // (e) pendiente: se confirma igual que con el enlace
   if (b.status === "pending") {
     const r = await confirmNow(env, c, b);
-    if (r) return html(P.bookedPage(env, BL, r.fresh, { justConfirmed: true, mailFailed: r.mailFailed, code: r.code, onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, BL.lang) }));
+    if (r) return html(P.bookedPage(env, BL, r.fresh, { justConfirmed: true, mailFailed: r.mailFailed, code: r.code, onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, BL.lang), quest: await D.questForPerson(db, r.fresh) }));
     return formPage({ email, error: S.errCode }, 400); // caduco o se cancelo justo ahora
   }
   // (f) confirmada: escribir el código demuestra que el correo llega; después, la reserva con sus enlaces
-  const verifiedNow = await verifyNow(c, b);
-  return html(P.bookedPage(env, BL, verifiedNow ? { ...b, verified_at: c.now.toISOString() } : b, { justConfirmed: true, verifiedNow, code: real, onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, BL.lang) }));
+  // With the e-mails off the code was on the page, so typing it proves nothing about the address.
+  const verifiedNow = relayOn(env) && (await verifyNow(c, b));
+  return html(P.bookedPage(env, BL, verifiedNow ? { ...b, verified_at: c.now.toISOString() } : b, { justConfirmed: true, verifiedNow, code: real, onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, BL.lang), quest: await D.questForPerson(db, b) }));
 }
 
 // ---- darse de baja de los avisos ---------------------------------------------------------------
@@ -528,7 +536,7 @@ async function unsubscribe(request, env, c, L) {
 
 async function cancel(env, c, b, method, L) {
   if (method === "POST") {
-    if (await D.setStatus(c.db, b.id, "cancelled", ["pending", "confirmed"])) {
+    if (await D.cancelBooking(c.db, b.id, "person")) {
       await D.contactDropPending(c.db, b.id); // la peticion de aviso sin confirmar muere con la reserva; un contacto confirmado se queda
       if (relayOn(env)) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "cancelled_by_participant", await withStudyLabel(c.db, b), await D.getAdminLang(c.db)) });
       return html(P.cancelledDone(env, L, { onList: await onList(c.db, b) }));

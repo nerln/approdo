@@ -434,7 +434,7 @@ test("the documentation describes the studies, the first save, the targets, the 
   const studi = read("docs/studi.md");
   for (const w of ["primo salvataggio", "study1", "obiettivo", "Archivia", "mai", "tallies", "testo semplice", "s…", "Nuovo studio", "Anteprima".toLowerCase()]) assert.ok(studi.toLowerCase().includes(w.toLowerCase()), `docs/studi.md says "${w}"`);
   for (const n of ["60", "160", "1200", "2000", "300", "20", "9999"]) assert.ok(studi.includes(n), `docs/studi.md states the limit ${n}`);
-  for (const f of ["README.md", "README.it.md", "AGENTS.md"]) assert.ok(read(f).includes("docs/studi.md"), `${f} points to docs/studi.md`);
+  for (const f of ["README.md", "README.it.md", "AGENTS.md"]) assert.match(read(f), /docs\/(en\/)?studi\.md/, `${f} points to the guide of the studies`);
   const privacy = read("docs/privacy.md");
   assert.ok(privacy.includes("`tallies`") && /conteggi per settimana/.test(privacy) && !/conteggi per giorno/.test(privacy), "docs/privacy.md lists the tallies and the sentence a lab with its own privacy text should add");
   assert.ok(/chi sa chi è venuto/i.test(privacy) && /collegare un conteggio a una persona/.test(privacy), "docs/privacy.md says honestly that a count could still be connected to a person");

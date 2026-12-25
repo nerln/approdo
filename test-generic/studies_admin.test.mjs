@@ -133,13 +133,13 @@ test("the month calendar marks Saturday and Sunday with classes of their own, an
   assert.match(sun[1], /\bc-sun\b/); assert.doesNotMatch(sun[1], /c-sat/);
   for (const c of [mon, fri]) assert.doesNotMatch(c[1], /c-sat|c-sun/);
   const days = AT.weekdays;
-  assert.ok(sat[2].toLowerCase().includes(days[5][1]), `Saturday label: ${sat[2]}`);
-  assert.ok(sun[2].toLowerCase().includes(days[6][1]), `Sunday label: ${sun[2]}`);
+  assert.ok(sat[2].toLowerCase().includes(days[5][1].toLowerCase()), `Saturday label: ${sat[2]}`);
+  assert.ok(sun[2].toLowerCase().includes(days[6][1].toLowerCase()), `Sunday label: ${sun[2]}`);
   // every cell of the month: the weekday is in the accessible label
   for (let d = 1; d <= 30; d++) {
     const date = `2026-11-${String(d).padStart(2, "0")}`;
     const wd = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
-    assert.ok(cell(date)[2].toLowerCase().includes(days[wd][1]), `${date}: ${cell(date)[2]}`);
+    assert.ok(cell(date)[2].toLowerCase().includes(days[wd][1].toLowerCase()), `${date}: ${cell(date)[2]}`);
     assert.equal(/c-sat/.test(cell(date)[1]), wd === 5, date);
     assert.equal(/c-sun/.test(cell(date)[1]), wd === 6, date);
   }

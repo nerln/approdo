@@ -4,7 +4,7 @@ export const SCHEMA_STATEMENTS = Object.freeze([
   "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS days (date TEXT PRIMARY KEY)",
   "CREATE TABLE IF NOT EXISTS day_slots ( date TEXT NOT NULL, time TEXT NOT NULL, PRIMARY KEY (date, time) )",
-  "CREATE TABLE IF NOT EXISTS bookings ( id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, study TEXT NOT NULL, date TEXT NOT NULL, time TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, email_key TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT, reminded INTEGER NOT NULL DEFAULT 0, lang TEXT NOT NULL DEFAULT 'es', verified_at TEXT )",
+  "CREATE TABLE IF NOT EXISTS bookings ( id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, study TEXT NOT NULL, date TEXT NOT NULL, time TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL, email_key TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT, reminded INTEGER NOT NULL DEFAULT 0, lang TEXT NOT NULL DEFAULT 'es', verified_at TEXT, qcode TEXT, qsent INTEGER NOT NULL DEFAULT 0, cancelled_by TEXT )",
   "CREATE UNIQUE INDEX IF NOT EXISTS ux_booking_slot ON bookings(date, time) WHERE status <> 'cancelled'",
   "CREATE UNIQUE INDEX IF NOT EXISTS ux_booking_email ON bookings(email_key) WHERE status IN ('pending','confirmed')",
   "CREATE INDEX IF NOT EXISTS ix_booking_date ON bookings(date)",
@@ -17,5 +17,6 @@ export const SCHEMA_STATEMENTS = Object.freeze([
   "CREATE TABLE IF NOT EXISTS contacts (email_key TEXT PRIMARY KEY, email TEXT NOT NULL, lang TEXT NOT NULL DEFAULT 'es', consent_at TEXT NOT NULL, expires_at TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0, booking_id TEXT)",
   "CREATE TABLE IF NOT EXISTS studies (id TEXT PRIMARY KEY, position INTEGER NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS tallies (study TEXT NOT NULL, week TEXT NOT NULL, status TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (study, week, status))",
-  "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '3')",
+  "CREATE TABLE IF NOT EXISTS quest_codes (study TEXT NOT NULL, code TEXT NOT NULL, PRIMARY KEY (study, code))",
+  "INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '4')",
 ]);

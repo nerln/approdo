@@ -156,8 +156,8 @@ test("A8 recordatorios del panel: se reclaman antes de enviar, un fallo se reint
   assert.equal(m2.calls.length, 1);
   // reserva ya reclamada por otro proceso: no se envía
   DB.raw.prepare("UPDATE bookings SET reminded = 0 WHERE id='m1'").run();
-  assert.equal(await D.claimReminder(DB, "m1"), true);
-  assert.equal(await D.claimReminder(DB, "m1"), false, "la segunda reclamación no cambia ninguna fila");
+  assert.equal(await D.claimReminder(DB, await D.bookingById(DB, "m1")), true);
+  assert.equal(await D.claimReminder(DB, await D.bookingById(DB, "m1")), false, "la segunda reclamación no cambia ninguna fila");
 });
 
 test("A8 /cron/remind: responde { ok, sent, failed }, guarda cron_result y reintenta lo fallido", async () => {

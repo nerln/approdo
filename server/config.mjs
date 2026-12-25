@@ -46,7 +46,8 @@ function readEnvFile(env, cwd) {
   const path = resolve(cwd, named ? named : ".env.server");
   if (!existsSync(path)) {
     if (named) throw new ConfigError(`ENV_FILE points to a file that does not exist: ${path}`);
-    return { path: null, values: {}, warnings: [] };
+    // Started from another folder is the usual reason: say where the file was looked for.
+    return { path: null, values: {}, warnings: env.ADMIN_PASSWORD ? [] : [`no settings file at ${path}: start the server from the folder that holds .env.server, or name the file with ENV_FILE`] };
   }
   const warnings = [];
   try {

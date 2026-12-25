@@ -52,7 +52,7 @@ export async function sendMail(env, { to, subject, text, html }, fetchFn = fetch
 }
 
 // Envia un correo sobre una reserva y deja constancia del resultado en mail_log.
-// kind: confirm_request | confirmed | reminder | cancelled | noshow | admin | test. Con el relay apagado no envia ni registra.
+// kind: confirm_request | confirmed | reminder | moved | cancelled | noshow | quest | admin | test. Con el relay apagado no envia ni registra.
 // La cuenta de Gmail del relay permite 100 correos al día. Con MAIL_DAY_MAX correos de cualquier tipo en 24 h no se aceptan
 // reservas nuevas: lo que queda es para confirmar, cancelar y recordar las reservas que ya existen.
 // Desde MAIL_ADMIN_SKIP ya no se avisa a quien investiga de cada confirmación (se ve en el panel).
@@ -74,8 +74,8 @@ export async function sendReminders(env, c) {
   const list = await D.confirmedOn(c.db, addDays(c.today, 1));
   let sent = 0, failed = 0;
   for (const b of list) {
-    if (!(await D.claimReminder(c.db, b.id))) continue;
-    const res = await sendLogged(env, c, b.id, "reminder", { to: b.email, ...tplReminder(env, b, { code: await D.bookingCode(c.db, b) }) });
+    if (!(await D.claimReminder(c.db, b))) continue;
+    const res = await sendLogged(env, c, b.id, "reminder", { to: b.email, ...tplReminder(env, b, { code: await D.bookingCode(c.db, b), quest: await D.questForPerson(c.db, b) }) });
     if (res.ok) sent++;
     else { await D.releaseReminder(c.db, b.id); failed++; }
   }
@@ -126,6 +126,16 @@ const M = {
     remSubject: (time) => `Mañana a las ${time}: ${SN.es}`,
     rem: "Te recordamos tu turno de mañana:",
     remCancelT: (url) => `Si no puedes venir, cancela aquí: ${url}`,
+    // questionnaire of the study
+    qBefore: "Antes de venir, responde al cuestionario del estudio:", qBtn: "Abrir el cuestionario",
+    qNL: "El cuestionario que hay que responder antes de venir también está ahí.",
+    qSubject: `Cuestionario: ${SN.es}`, qBody: "Gracias por venir. Falta una cosa: un cuestionario que puedes responder en línea.",
+    qOwn: "El enlace es personal: no lo compartas.",
+    // moved by the researcher
+    movSubject: (dm, time) => `Turno cambiado: ${dm} ${time}`,
+    movBody: (w) => `Hemos cambiado tu turno del ${w}. Tu nuevo turno es este:`,
+    movCal: "Si habías guardado el turno anterior en tu calendario, bórralo y añade el nuevo.",
+    movNL: "Si no te viene bien, responde a este correo.",
     // cancelled by the researcher
     canSubject: (dm, time) => `Turno cancelado: ${dm} ${time}`,
     canBody: (w) => `Hemos tenido que cancelar tu turno del ${w}. Lo sentimos.`,
@@ -182,6 +192,14 @@ const M = {
     remSubject: (time) => `Tomorrow at ${time}: ${SN.en}`,
     rem: "A reminder of your slot tomorrow:",
     remCancelT: (url) => `If you cannot come, cancel here: ${url}`,
+    qBefore: "Before you come, please answer the questionnaire of the study:", qBtn: "Open the questionnaire",
+    qNL: "The questionnaire to answer before you come is there too.",
+    qSubject: `Questionnaire: ${SN.en}`, qBody: "Thank you for coming. One thing is left: a questionnaire you can answer online.",
+    qOwn: "The link is personal: please do not share it.",
+    movSubject: (dm, time) => `Slot changed: ${dm} ${time}`,
+    movBody: (w) => `We have moved your slot on ${w}. Your new slot is this one:`,
+    movCal: "If you saved the old slot in your calendar, delete it and add the new one.",
+    movNL: "If it does not suit you, reply to this email.",
     canSubject: (dm, time) => `Slot cancelled: ${dm} ${time}`,
     canBody: (w) => `We have had to cancel your slot on ${w}. We are sorry.`,
     canNL: (h) => `To choose another one, open ${h} in your browser.`,
@@ -234,6 +252,14 @@ const M = {
     remSubject: (time) => `Domani alle ${time}: ${SN.it}`,
     rem: "Ti ricordiamo il tuo turno di domani:",
     remCancelT: (url) => `Se non puoi venire, annulla qui: ${url}`,
+    qBefore: "Prima di venire, rispondi al questionario dello studio:", qBtn: "Apri il questionario",
+    qNL: "Lì trovi anche il questionario a cui rispondere prima di venire.",
+    qSubject: `Questionario: ${SN.it}`, qBody: "Grazie per la tua partecipazione. Manca una cosa: un questionario a cui puoi rispondere online.",
+    qOwn: "Il link è personale: non condividerlo.",
+    movSubject: (dm, time) => `Turno spostato: ${dm} ${time}`,
+    movBody: (w) => `Abbiamo spostato il tuo turno di ${w}. Il tuo nuovo turno è questo:`,
+    movCal: "Se avevi salvato il turno precedente nel calendario, cancellalo e aggiungi quello nuovo.",
+    movNL: "Se non ti va bene, rispondi a questa e-mail.",
     canSubject: (dm, time) => `Turno annullato: ${dm} ${time}`,
     canBody: (w) => `Purtroppo abbiamo dovuto annullare il tuo turno di ${w}. Ci dispiace.`,
     canNL: (h) => `Per sceglierne un altro, apri ${h} nel browser.`,
@@ -335,7 +361,10 @@ export function tplConfirmRequest(env, b, { code } = {}) {
   };
 }
 // instant: la reserva se confirmó al momento, sin comprobar el correo; el mensaje dice qué hacer si no la hizo quien lo recibe.
-export function tplConfirmed(env, b, { code, instant = false } = {}) {
+// The questionnaire inside a message: its address, or, for an address that gets no links, where it is. "" when there is none.
+const questBlock = (m, quest, nl) => (!quest ? { text: "", html: "" } : nl ? { text: `${m.qNL}\n\n`, html: `<p>${esc(m.qNL)}</p>` } : { text: `${m.qBefore}\n${quest}\n\n`, html: `<p>${esc(m.qBefore)}</p>${btn(quest, m.qBtn)}` });
+// quest: the questionnaire to answer before coming ("" = none).
+export function tplConfirmed(env, b, { code, instant = false, quest = "" } = {}) {
   const lang = langOf(b);
   const m = M[lang];
   const sign = signOf(lang), signHtml = signHtmlOf(lang);
@@ -347,6 +376,7 @@ export function tplConfirmed(env, b, { code, instant = false } = {}) {
   const place = PLACE[lang];
   const dur = m.dur(SESSION_MINUTES);
   const nl = noLinks(env, b.email);
+  const qb = questBlock(m, quest, nl);
   const notYou = !instant ? "" : nl ? m.notYouNL : m.notYouLink;
   // Confirmar el correo es opcional: el turno ya está reservado. El enlace lleva el código, que solo viaja por correo.
   const vurl = instant && !nl && code ? `${link(env, "c", b)}&k=${code}` : "";
@@ -359,8 +389,8 @@ export function tplConfirmed(env, b, { code, instant = false } = {}) {
     const how = m.howNL(m.manageHow(bareHost(env)));
     return {
       subject,
-      text: `${g.text}\n\n${m.ok}\n\n${slotL}: ${w}\n${placeL}: ${place}\n${dur}\n\n${cb.text}${how}${vNl}\n\n${notYouT}${sign}`,
-      html: wrap(`<p>${g.html}</p><p>${ok}</p><p>${slotL}: <strong>${esc(w)}</strong><br>${placeL}: ${esc(place)}<br>${esc(dur)}</p>${cb.html}<p>${esc(how + vNl)}</p>${notYouH}${signHtml}`),
+      text: `${g.text}\n\n${m.ok}\n\n${slotL}: ${w}\n${placeL}: ${place}\n${dur}\n\n${cb.text}${how}${vNl}\n\n${qb.text}${notYouT}${sign}`,
+      html: wrap(`<p>${g.html}</p><p>${ok}</p><p>${slotL}: <strong>${esc(w)}</strong><br>${placeL}: ${esc(place)}<br>${esc(dur)}</p>${cb.html}<p>${esc(how + vNl)}</p>${qb.html}${notYouH}${signHtml}`),
     };
   }
   const ics = link(env, "ics", b);
@@ -368,11 +398,11 @@ export function tplConfirmed(env, b, { code, instant = false } = {}) {
   const cb = codeBlock(lang, code, true, instant);
   return {
     subject,
-    text: `${g.text}\n\n${m.ok}\n\n${slotL}: ${w}\n${placeL}: ${place}\n${dur}\n\n${m.addCal}: ${ics}\n${m.cancelT}: ${cancel}\n\n${notYouT}${cb.text}${sign}`,
-    html: wrap(`<p>${g.html}</p><p>${ok}</p><p>${slotL}: <strong>${esc(w)}</strong><br>${placeL}: ${esc(place)}<br>${esc(dur)}</p><p><a href="${esc(ics)}">${m.addCal}</a></p><p>${m.cancelHpre}: <a href="${esc(cancel)}">${m.cancelHlabel}</a>.</p>${notYouH}${cb.html}${signHtml}`),
+    text: `${g.text}\n\n${m.ok}\n\n${slotL}: ${w}\n${placeL}: ${place}\n${dur}\n\n${m.addCal}: ${ics}\n${m.cancelT}: ${cancel}\n\n${qb.text}${notYouT}${cb.text}${sign}`,
+    html: wrap(`<p>${g.html}</p><p>${ok}</p><p>${slotL}: <strong>${esc(w)}</strong><br>${placeL}: ${esc(place)}<br>${esc(dur)}</p><p><a href="${esc(ics)}">${m.addCal}</a></p><p>${m.cancelHpre}: <a href="${esc(cancel)}">${m.cancelHlabel}</a>.</p>${qb.html}${notYouH}${cb.html}${signHtml}`),
   };
 }
-export function tplReminder(env, b, { code } = {}) {
+export function tplReminder(env, b, { code, quest = "" } = {}) {
   const lang = langOf(b);
   const m = M[lang];
   const sign = signOf(lang), signHtml = signHtmlOf(lang);
@@ -380,21 +410,22 @@ export function tplReminder(env, b, { code } = {}) {
   const g = greet(env, b);
   const place = PLACE[lang];
   const rem = esc(m.rem);
+  const qb = questBlock(m, quest, noLinks(env, b.email));
   if (noLinks(env, b.email)) {
     const cb = codeBlock(lang, code, false);
     const how = m.howNL(m.manageHow(bareHost(env)));
     return {
       subject: m.remSubject(b.time),
-      text: `${g.text}\n\n${m.rem}\n${w}\n${place}\n\n${cb.text}${how}\n\n${sign}`,
-      html: wrap(`<p>${g.html}</p><p>${rem}<br><strong>${esc(w)}</strong><br>${esc(place)}</p>${cb.html}<p>${esc(how)}</p>${signHtml}`),
+      text: `${g.text}\n\n${m.rem}\n${w}\n${place}\n\n${cb.text}${how}\n\n${qb.text}${sign}`,
+      html: wrap(`<p>${g.html}</p><p>${rem}<br><strong>${esc(w)}</strong><br>${esc(place)}</p>${cb.html}<p>${esc(how)}</p>${qb.html}${signHtml}`),
     };
   }
   const cancel = link(env, "x", b);
   const cb = codeBlock(lang, code, true);
   return {
     subject: m.remSubject(b.time),
-    text: `${g.text}\n\n${m.rem}\n${w}\n${place}\n\n${m.remCancelT(cancel)}\n\n${cb.text}${sign}`,
-    html: wrap(`<p>${g.html}</p><p>${rem}<br><strong>${esc(w)}</strong><br>${esc(place)}</p><p>${m.cancelHpre}: <a href="${esc(cancel)}">${m.cancelHlabel}</a>.</p>${cb.html}${signHtml}`),
+    text: `${g.text}\n\n${m.rem}\n${w}\n${place}\n\n${m.remCancelT(cancel)}\n\n${qb.text}${cb.text}${sign}`,
+    html: wrap(`<p>${g.html}</p><p>${rem}<br><strong>${esc(w)}</strong><br>${esc(place)}</p><p>${m.cancelHpre}: <a href="${esc(cancel)}">${m.cancelHlabel}</a>.</p>${qb.html}${cb.html}${signHtml}`),
   };
 }
 // Cancelacion hecha por la persona responsable. La nota (opcional, texto plano) va en su propio parrafo.
@@ -411,6 +442,50 @@ export function tplCancelled(env, b, note = "") {
     subject: m.canSubject(dayMonth(b.date), b.time),
     text: `${g.text}\n\n${m.canBody(w)}\n${n ? `\n${n}\n\n` : ""}${nl ? m.canNL(host) : m.canLinkT(home)}\n\n${sign}`,
     html: wrap(`<p>${g.html}</p><p>${esc(m.canBody(w))}</p>${n ? `<p>${para(n)}</p>` : ""}${nl ? `<p>${m.canNL(`<strong>${esc(host)}</strong>`)}</p>` : `<p>${m.canLinkH(esc(home))}</p>`}${signHtml}`),
+  };
+}
+// After the session, when the researcher marks the person as attended: the questionnaire to answer online. personal: the address carries
+// the code of this person. Never written to an address that gets no links (the caller checks).
+export function tplQuest(env, b, quest, { personal = false } = {}) {
+  const m = M[langOf(b)];
+  const g = greet(env, b);
+  const own = personal ? m.qOwn : "";
+  return {
+    subject: m.qSubject,
+    text: `${g.text}\n\n${m.qBody}\n${quest}\n\n${own ? `${own}\n\n` : ""}${signOf(langOf(b))}`,
+    html: wrap(`<p>${g.html}</p><p>${esc(m.qBody)}</p>${btn(quest, m.qBtn)}${own ? `<p>${esc(own)}</p>` : ""}${signHtmlOf(langOf(b))}`),
+  };
+}
+// Moved by the researcher from the panel. b: the booking as it is now; from: { date, time } it had before. The note is optional plain text.
+export function tplMoved(env, b, from, { code, note = "" } = {}) {
+  const lang = langOf(b);
+  const m = M[lang];
+  const sign = signOf(lang), signHtml = signHtmlOf(lang);
+  const nl = noLinks(env, b.email);
+  const w = when(b), old = when({ ...b, ...from }, lang);
+  const place = PLACE[lang];
+  const dur = m.dur(SESSION_MINUTES);
+  const { slotL, placeL } = m;
+  const n = nl ? plainNote(note) : String(note || "").trim();
+  const g = greet(env, b);
+  const cb = codeBlock(lang, code, !nl);
+  const headT = `${g.text}\n\n${m.movBody(old)}\n\n${slotL}: ${w}\n${placeL}: ${place}\n${dur}\n\n${n ? `${n}\n\n` : ""}`;
+  const headH = `<p>${g.html}</p><p>${esc(m.movBody(old))}</p><p>${slotL}: <strong>${esc(w)}</strong><br>${placeL}: ${esc(place)}<br>${esc(dur)}</p>${n ? `<p>${para(n)}</p>` : ""}`;
+  const subject = m.movSubject(dayMonth(b.date), b.time);
+  if (nl) {
+    const how = m.howNL(m.manageHow(bareHost(env)));
+    return {
+      subject,
+      text: `${headT}${m.movCal} ${m.movNL}\n\n${cb.text}${how}\n\n${sign}`,
+      html: wrap(`${headH}<p>${esc(`${m.movCal} ${m.movNL}`)}</p>${cb.html}<p>${esc(how)}</p>${signHtml}`),
+    };
+  }
+  const ics = link(env, "ics", b);
+  const cancel = link(env, "x", b);
+  return {
+    subject,
+    text: `${headT}${m.addCal}: ${ics}\n${m.movCal}\n\n${m.cancelT}: ${cancel}\n${m.movNL}\n\n${cb.text}${sign}`,
+    html: wrap(`${headH}<p><a href="${esc(ics)}">${m.addCal}</a>. ${esc(m.movCal)}</p><p>${m.cancelHpre}: <a href="${esc(cancel)}">${m.cancelHlabel}</a>. ${esc(m.movNL)}</p>${cb.html}${signHtml}`),
   };
 }
 // A quien no vino: una propuesta, a mano desde el panel, de elegir otro turno.

@@ -114,7 +114,7 @@ modello (un visore) richiede il credito che trovi già scritto nell'esempio.
 
 ## Uno studio o due, dichiarazioni, revisione della privacy
 
-Quattro chiavi facoltative adattano il sito allo studio. Le prime tre hanno un valore predefinito.
+Queste chiavi facoltative adattano il sito allo studio. Hanno tutte un valore predefinito.
 
 - **`twoStudies`** (`true`): `true` presenta due studi eseguiti di seguito con la stessa applicazione (scheda "Due studi" nella
   pagina iniziale; interruttore dello studio attivo nel pannello, in Impostazioni; "Studio 1/2" accanto a ogni prenotazione e
@@ -198,7 +198,7 @@ pagina come la leggerebbe un partecipante.
 | `unknown text "study1.lede"` | Un refuso in `texts`: cerca la chiave giusta in `src/i18n.js` |
 | `the text key "..." contains "__proto__", which is not allowed` | Una chiave di `texts` contiene `__proto__`, `constructor` o `prototype`: non sono testi, scegli la chiave vera |
 | `texts.es: "es" is not in languages` | Hai scritto testi per una lingua che il sito non offre: aggiungila a `languages` o cancella quel blocco |
-| `hero.image must be a local path inside public/` | Il percorso deve essere come `/foto.webp`, senza spazi, `..` o indirizzi web |
+| `hero.image must be null (no photo) or a local path inside public/ ...` | Il percorso deve essere come `/foto.webp`, senza spazi, `..` o indirizzi web |
 | `slotMinutes must be a whole number between 1 and 720` | Un turno non può durare più di 12 ore |
 | `declarations.vestibular must be "study2", "always" or "never"` | Scrivi uno dei tre valori, tra virgolette |
 | `timeZone "Roma" is not an IANA time zone` | Usa `Europe/Rome` |

@@ -2,8 +2,8 @@
 // keys named in docs/testi.md exist, and the example blocks that a lab copies in actually load.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { BUILTIN_TEXTS } from "../src/i18n.js";
 import { rawConfig, withConfig } from "./helpers.mjs";
 
@@ -34,6 +34,40 @@ test("the block to copy in docs/testi.md loads, and every text it rewrites is in
   const o = JSON.parse(r.out);
   assert.match(o.it, /^DA RISCRIVERE/);
   assert.match(o.en, /^TO REWRITE/);
+});
+
+test("the block to copy in docs/en/testi.md (English and Spanish) loads, and every text it rewrites is in the page", () => {
+  const block = /```js\n(texts: \{[\s\S]*?\n\},)\n```/.exec(read("docs/en/testi.md"))?.[1];
+  assert.ok(block, "docs/en/testi.md has the texts block");
+  const c = itEn({ languages: ["en", "es"], adminLanguage: "en" });
+  const some = { en: "a", es: "a" };
+  c.place = { long: some, short: some, room: some };
+  if (typeof c.studyName === "object") c.studyName = { en: "study", es: "estudio" };
+  for (const k of Object.keys(c.org || {})) if (typeof c.org[k] === "object") c.org[k] = "a";
+  const r = withConfig(c, `import { T } from "./src/i18n.js"; console.log(JSON.stringify({ en: T.en.title, es: T.es.title }));`,
+    `const c = ${JSON.stringify(c)}; c.texts = ${block.replace(/^texts: /, "").replace(/,$/, "")}; export default c;\n`);
+  assert.equal(r.status, 0, r.err);
+  const o = JSON.parse(r.out);
+  assert.match(o.en, /^TO REWRITE/);
+  assert.ok(o.es && o.es !== o.en);
+});
+
+test("every guide exists in both languages, and every link between the documents leads to a file and a heading that exist", () => {
+  const guides = readdirSync(join(root, "docs/en")).filter((f) => f.endsWith(".md"));
+  assert.deepEqual(guides, readdirSync(join(root, "docs")).filter((f) => f.endsWith(".md") && f !== "server.md"));
+  // the anchor GitHub gives to a heading
+  const slug = (h) => h.replace(/`/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+  const anchors = (f) => new Set(read(f).replace(/^```[\s\S]*?^```/gm, "").split("\n").filter((l) => /^#{1,6} /.test(l)).map((l) => slug(l.replace(/^#+ /, ""))));
+  for (const f of ["README.md", "README.it.md", "CHANGELOG.md", ...guides.flatMap((g) => [`docs/${g}`, `docs/en/${g}`]), "docs/server.md"]) {
+    for (const [, href] of read(f).replace(/^```[\s\S]*?^```/gm, "").matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^[a-z]+:/i.test(href)) continue;
+      const [path, hash] = href.split("#");
+      const to = path ? normalize(join(dirname(f), path)) : f;
+      assert.ok(existsSync(join(root, to)), `${f}: ${href}`);
+      if (hash && to.endsWith(".md")) assert.ok(anchors(to).has(hash), `${f}: ${href} (no such heading)`);
+      if (f === "README.md" || f.startsWith("docs/en/")) if (/^docs\/[a-z]+\.md$/.test(to) && to !== "docs/server.md") assert.ok(f.startsWith("docs/en/") && href.startsWith("../"), `${f}: ${href} leads an English reader to an Italian guide`);
+    }
+  }
 });
 
 test("the commented example of texts in the shipped example loads when uncommented", () => {

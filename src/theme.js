@@ -74,9 +74,11 @@ const theatreVars = (t) => `--paper:${t.paper};--surface:${t.surface};--subtle:$
 
 export function themeCss(accent, palette = "paper") {
   const v = accentVariants(accent, palette);
+  const paper = bandColors(accent); // the printed poster: the same colour in both themes, with a text that reads on it
   let css = `/* Accent colour of the site, built from "accent" in site.config.js. */
 :root{--lab-accent:${v.light};--lab-accent-fg:${v.lightFg}}
 @media (prefers-color-scheme:dark){:root{--lab-accent:${v.dark};--lab-accent-fg:${v.darkFg}}}
+:root{--print-band:${paper.base};--print-fg:${paper.fg}}
 `;
   if (palette === "theatre") {
     const b = bandColors(accent);

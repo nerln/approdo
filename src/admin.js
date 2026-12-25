@@ -1,11 +1,13 @@
 // Panel de administracion. Solo la persona responsable. Sin JavaScript: todo son enlaces y formularios.
 import * as D from "./db.js";
-import { esc, hmacHex, safeEqual, csvCell, EMAIL_RE, emailKey, randomToken } from "./util.js";
+import { esc, hmacHex, safeEqual, csvCell, EMAIL_RE, NAME_BAD, emailKey, randomToken } from "./util.js";
 import { signForm, checkForm, makeSession, readSession, sessionCookie, clearCookie, revokeSessions } from "./auth.js";
 import { layout, studyPreviewHtml } from "./pages.js";
 import { LIMITS, FIELD, usesConfigNames, newStudyId, isStudyId, studyFromForm, parseOutside, progressOf, stackedParts, draftStudy, resolveTexts, dataOf, nameTaken, isSeededId, autoPublicState, PUBLIC_STATES, CONSENT_FIELDS, CONSENT_LIMITS, CONSENT_FORM, consentMax, consentFromForm } from "./studies.js";
 import { consentDefaults, consentWarnings, consentSheetPage, publicFacts } from "./consent.js";
-import { MAIL_DAY_MAX, MAIL_ADMIN_SKIP, relayOn, sendLogged, sendReminders, tplCancelled, tplNoShow, tplConfirmRequest, tplTest, adminEmail, baseUrl, baseUrlSource, invitation, mailLang } from "./mail.js";
+import { MAIL_DAY_MAX, MAIL_ADMIN_SKIP, relayOn, sendLogged, sendReminders, tplCancelled, tplConfirmed, tplMoved, tplQuest, noLinks, tplNoShow, tplConfirmRequest, tplTest, adminEmail, baseUrl, baseUrlSource, invitation, mailLang } from "./mail.js";
+import { printPage, PRINT_KINDS } from "./print.js";
+import { QUEST_MAX, QUEST_SHAPES, QUEST_WHEN, hasCodes, questIsLocal } from "./quest.js";
 import { SHORT_PASSWORD_KEY } from "./env.js";
 import { maybeReport } from "./usage.js";
 import { berthSvg, PRODUCT_NAME } from "./product.js";
@@ -52,7 +54,7 @@ function build(AT, ADMIN_LANG) {
 const LANG_NAME = AT.langName;
 const STATUS = AT.status;
 const FLASH = AT.flash;
-const ERR = new Set(["has-bookings", "bad-times", "slot-booked", "bad-date", "denied", "no-relay", "already-open", "not-started", "gone", "state", "past-day", "bad-flex", "bad-break", "slot-near", "study-name", "study-target", "study-reqs", "study-gone", "study-archive-active", "study-archive-open", "study-last-active", "consent-perms", "study-name-dup", "study-changed", "study-outside-bad", "days-none", "days-too-many"]);
+const ERR = new Set(["has-bookings", "bad-times", "slot-booked", "bad-date", "denied", "no-relay", "already-open", "not-started", "gone", "state", "past-day", "bad-flex", "bad-break", "slot-near", "study-name", "study-target", "study-reqs", "study-gone", "study-archive-active", "study-archive-open", "study-last-active", "consent-perms", "study-name-dup", "study-changed", "study-outside-bad", "days-none", "days-too-many", "move-taken", "no-address", "marked-quest-hand", "unconfigured"]);
 // Messages that carry data in the URL (name a, address x, error e, counts n, f, w). Always escaped when drawn.
 const DYN = AT.dyn;
 const EXPIRED = AT.expired;
@@ -166,6 +168,16 @@ async function handleAdmin(request, env, c, known) {
     const view = isStudyId(study) ? (await D.getRegistry(db)).studies.find((x) => x.id === study) : null;
     if (!view || !LANGS.includes(lang)) return html(plainPage(env, `<h1>${esc(AT.notFound)}</h1>`), 404);
     return html(consentSheetPage(lang, view, `/admin?s=studies&st=${view.id}&c=consent#consent-edit`, c.today, ADMIN_LANG));
+  }
+
+  if (path === "/admin/print" && request.method === "GET") {
+    // The poster and the cards of one study in one language, checked like the consent sheet.
+    const qs = new URL(request.url).searchParams;
+    const study = qs.get("study"), lang = qs.get("lang"), kind = qs.get("kind");
+    const reg = await D.getRegistry(db);
+    const view = isStudyId(study) ? reg.studies.find((x) => x.id === study) : null;
+    if (!view || !LANGS.includes(lang) || !PRINT_KINDS.includes(kind)) return html(plainPage(env, `<h1>${esc(AT.notFound)}</h1>`), 404);
+    return html(printPage(env, lang, view, reg, kind, `/admin?s=studies&st=${view.id}#st-print`, ADMIN_LANG));
   }
 
   if (request.method === "POST") {
@@ -381,7 +393,8 @@ async function doAction(env, c, action, f, session) {
     if (!b) return back("gone");
     if (verb === "cancel") {
       if (b.date < today) return back("past-day", b.date);
-      if (!(await D.setStatus(db, b.id, "cancelled", ["pending", "confirmed"]))) return back("state", b.date);
+      if (!(await D.cancelBooking(db, b.id, "lab"))) return back("state", b.date);
+      if (!b.email) return back("cancel-plain", b.date, qp({ a: b.name }));
       // El aviso al administrador no se manda: la cancelacion la hace el propio investigador.
       if (!relayOn(env)) return back("cancel-off", b.date, who(b));
       const res = await sendLogged(env, c, b.id, "cancelled", { to: b.email, ...tplCancelled(env, b, noteOf(f, b.id)) });
@@ -392,6 +405,15 @@ async function doAction(env, c, action, f, session) {
     if (!(await D.setStatus(db, b.id, to, ["confirmed", "attended", "noshow"]))) return back("state", b.date);
     // Quien pidió los avisos de futuros estudios al reservar entra en la lista el día que viene (reservas confirmadas al momento).
     if (to === "attended") await D.contactConfirm(db, b.id, c.now.toISOString());
+    // The questionnaire of the study that is answered after the session goes out now, once, however often the button is pressed.
+    const q = to === "attended" ? await D.questOf(db, b) : null;
+    if (q && q.when === "attended" && !b.qsent) {
+      if (q.local || !b.email || !relayOn(env) || noLinks(env, b.email)) return back("marked-quest-hand", b.date);
+      if (!(await D.claimQuest(db, b.id))) return back("marked", b.date); // the button was pressed twice: the other request sends it
+      const res = await sendLogged(env, c, b.id, "quest", { to: b.email, ...tplQuest(env, b, q.url, { personal: q.code !== "" }) });
+      if (!res.ok) await D.releaseQuest(db, b.id);
+      return res.ok ? back("marked-quest", b.date, qp({ a: b.name })) : back("mail-fail", b.date, who(b) + qp({ e: res.error }));
+    }
     return back("marked", b.date);
   }
   if (verb === "rebook") {
@@ -399,9 +421,25 @@ async function doAction(env, c, action, f, session) {
     const b = await D.bookingById(db, arg);
     if (!b) return back("gone");
     if (b.status !== "noshow") return back("state", b.date);
+    if (!b.email) return back("no-address", b.date);
     if (!relayOn(env)) return back("no-relay", b.date);
     const res = await sendLogged(env, c, b.id, "noshow", { to: b.email, ...tplNoShow(env, b, noteOf(f, b.id)) });
     return res.ok ? back("rebook", b.date, qp({ a: b.name })) : back("mail-fail", b.date, who(b) + qp({ e: res.error }));
+  }
+  if (verb === "add") return addBooking(env, c, session, arg, f, back, hasS ? sec : "agenda");
+  if (verb === "move") {
+    // To another open slot, with the notice to the person. No minimum notice here: the researcher has agreed it with them.
+    const b = await D.bookingById(db, arg);
+    if (!b) return back("gone");
+    if (b.status !== "confirmed" || b.date < today) return back("state", b.date);
+    const [date, time] = String(f.get("move_to") ?? "").split("T");
+    if (!isRealDate(date || "") || !TIME_RE.test(time || "") || date < today || date > horizon || slotStarted(date, time, today, c.nowTime)) return back("move-taken", b.date);
+    // The form says where the booking was when it was drawn: a second tab that already moved it wins, and this one changes nothing.
+    if (String(f.get("move_from") ?? "") !== `${b.date}T${b.time}` || !(await D.moveBooking(db, b, date, time))) return back("move-taken", b.date);
+    await D.contactFollow(db, b.id, `${addDays(date, 31)}T00:00:00.000Z`);
+    if (!b.email || !relayOn(env)) return back("move-plain", date, qp({ a: b.name }));
+    const res = await sendLogged(env, c, b.id, "moved", { to: b.email, ...tplMoved(env, { ...b, date, time }, { date: b.date, time: b.time }, { code: await D.bookingCode(db, b), note: noteOf(f, b.id) }) });
+    return res.ok ? back("move-ok", date, qp({ a: b.name })) : back("move-fail", date, who(b) + qp({ e: res.error }));
   }
   if (verb === "resend") {
     // Reenvia el correo de confirmacion de una reserva pendiente. No alarga el plazo.
@@ -448,6 +486,39 @@ async function doAction(env, c, action, f, session) {
   return back("denied");
 }
 
+// ---- a booking made by the researcher ----------------------------------------------------------------
+// For someone who asked face to face or by phone. Confirmed at once. The address is optional: without one nothing is ever sent, and
+// email_key holds a value no typed address can have, so the "one live booking per address" rule does not mix those people up.
+// A mistake answers with the page itself and the same form filled in.
+async function addBooking(env, c, session, slot, f, back, sec) {
+  const { db, today } = c;
+  if (c.unconfigured) return back("unconfigured"); // the public form is closed too: the e-mail would carry the sample address
+  const [date, time] = String(slot).split("T");
+  if (!isRealDate(date || "") || !TIME_RE.test(time || "") || date < today || date > addDays(today, DAYS_AHEAD)) return back("bad-date");
+  const get = (k) => String(f.get(k) ?? "").trim();
+  const v = { name: get("bk_name"), email: get("bk_email"), study: get("bk_study"), lang: get("bk_lang"), agree: get("bk_agree") === "1" };
+  const reg = await D.getRegistry(db);
+  const study = v.study || reg.active;
+  const refuse = async (error, field) => html(await dashboard(env, c, session, new URLSearchParams({ day: date, bk: time }), { desk: { error, field, values: v }, s: sec }), 400);
+  if (!reg.activeIds.includes(study)) return refuse(AT.desk.eStudy, "study");
+  if (v.name.length < 1 || v.name.length > 40 || NAME_BAD.test(v.name)) return refuse(AT.desk.eName, "name");
+  if (v.email && (v.email.length > 120 || !EMAIL_RE.test(v.email))) return refuse(AT.desk.eEmail, "email");
+  if (!v.agree) return refuse(AT.desk.eAgree, "agree");
+  if (!(await D.openDays(db, date, date)).length || !(await D.isSlotOpen(db, date, time))) return refuse(AT.desk.eTaken, "");
+  const id = crypto.randomUUID();
+  const key = v.email ? emailKey(v.email) : `none:${id}`;
+  if (await D.hasLiveEmail(db, key)) return refuse(AT.desk.eDup, "email");
+  if (await D.hasAttended(db, key, study)) return refuse(AT.desk.eAttended, "email");
+  const b = { id, token: D.newToken(), study, date, time, name: v.name, email: v.email, email_key: key, status: "confirmed", created_at: c.now.toISOString(), lang: LANGS.includes(v.lang) ? v.lang : LANGS[0], expires_at: null };
+  const r = await D.insertBooking(db, b);
+  if (!r.ok) return refuse(r.reason === "email" ? AT.desk.eDup : AT.desk.eTaken, r.reason === "email" ? "email" : "");
+  // A session that is already over is written down for the record: there is nothing to confirm to the person.
+  const over = date === today && hhmmToMin(time) + SESSION_MINUTES <= hhmmToMin(c.nowTime);
+  if (!b.email || !relayOn(env) || over) return back("add-plain", date, qp({ a: b.name }));
+  const res = await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, b, { code: await D.bookingCode(db, b), instant: true, quest: await D.questForPerson(db, b, reg) }) });
+  return res.ok ? back("add-ok", date, qp({ a: b.name, x: b.email })) : back("add-fail", date, qp({ a: b.name, x: b.email, e: res.error }));
+}
+
 // ---- estudios: guardar, crear, archivar ---------------------------------------------------------
 // The first of these actions (the "studies" table is still empty) writes every study of the configuration to the table, with empty
 // texts (the page keeps showing the configuration's), and then does what was asked. A refused edit writes nothing, not even that copy.
@@ -476,6 +547,7 @@ function studyRefusal(r) {
   else if (r.error === "name-dup") msg = R.nameDup;
   else if (r.error === "target") msg = R.target;
   else if (r.error === "outside") msg = R.outside;
+  else if (r.error === "quest") msg = R.quest;
   else if (r.error === "reqs") msg = R.tooMany(LIMITS.reqs, LIMITS.req);
   else msg = R.tooLong(LIMITS[name === "reqs" ? "req" : name]);
   return { errors: { [lang ? FIELD(name, lang) : name]: msg }, alert: `${where}: ${msg} ${R.kept}` };
@@ -672,7 +744,11 @@ const WEEKDAYS = AT.weekdays;
 const subjLang = (l) => (normLang(l) === "it" ? "it" : mailLang(l));
 const subjectFor = (b) => AT.subjectOne[subjLang(b.lang)](dayMonth(b.date), b.time);
 const writeLink = (b) => `<a class="lnk" href="${esc(mailtoUrl(b.email, [["subject", subjectFor(b)]]))}">${esc(AT.write)}</a>`;
-const writeAll = (list, dm) => {
+// The address and the link to write to it, or a word that there is none.
+const reach = (b) => (b.email ? `<span class="addr">${esc(b.email)}</span> · ${writeLink(b)}` : `<span class="no-addr">${esc(AT.desk.noAddress)}</span>`);
+const writeAll = (all, dm) => {
+  const list = all.filter((b) => b.email);
+  if (list.length < 2) return "";
   const langs = ["es", "en", "it"].filter((l) => list.some((b) => subjLang(b.lang) === l));
   const subject = langs.length > 1 ? `${langs.map((l) => AT.subjectName[l]).join(" / ")}: ${dm}` : AT.subjectAll[langs[0]](dm);
   return `<a class="lnk" href="${esc(mailtoUrl("", [["bcc", [...new Set(list.map((b) => b.email))]], ["subject", subject]]))}">${esc(AT.writeAll)}</a>`;
@@ -775,7 +851,7 @@ ${outsideForm(v, p, ctx)}`;
 }
 
 // ---- section: agenda ---------------------------------------------------------------------------------------------
-async function agendaSection({ env, c, qs, view, csrf, relay }) {
+async function agendaSection({ env, c, qs, view, csrf, relay, extra }) {
   const { db, today } = c;
   const href = hrefOf;
   const horizon = addDays(today, DAYS_AHEAD);
@@ -827,7 +903,7 @@ async function agendaSection({ env, c, qs, view, csrf, relay }) {
     if (!list.length) return `<div class="tl-day tl-quiet"><p>${title} <span class="count">${esc(AT.now.noBookings)}</span> · ${open}</p></div>`;
     const links = [open];
     if (list.length >= 2) links.push(writeAll(list, dayMonth(day)));
-    const rows = list.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong>${manyOpen ? ` <span class="count">${esc(studyName(b.study))}</span>` : ""} <span class="tag t-${esc(b.status)}">${esc(STATUS_LABEL[b.status] || b.status)}</span><div class="mail"><span class="addr">${esc(b.email)}</span> · ${writeLink(b)}</div></li>`).join("");
+    const rows = list.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong>${manyOpen ? ` <span class="count">${esc(studyName(b.study))}</span>` : ""} <span class="tag t-${esc(b.status)}">${esc(STATUS_LABEL[b.status] || b.status)}</span><div class="mail">${reach(b)}</div></li>`).join("");
     return `<div class="tl-day"><p class="tl-head">${title} <span class="count">${list.length} ${esc(AT.resBook(list.length))}</span></p><ul class="now-list">${rows}</ul><p class="btnrow">${links.join(" ")}</p></div>`;
   };
   // "Disponible hoy": formulario propio (el bloque está fuera de los demás formularios).
@@ -988,8 +1064,12 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
     ? `<p class="flash">${esc(AT.day.noticeOn(flexClash))}</p><p><button name="do" value="notice-on:${d}" class="plain">${esc(AT.day.noticeBack)}</button></p>`
     : `<p><button name="do" value="notice-off:${d}" class="plain">${esc(AT.day.noticeOffBtn)}</button></p><p class="note">${esc(AT.day.noticeOffNote)}</p>`;
   // ¿Ha demostrado que recibe el correo? (botón o código del mensaje; al confirmar por correo queda hecho)
-  const verifiedLine = (b) => !relay || b.status === "pending" || b.status === "cancelled" ? "" : `<div class="mail">${b.verified_at ? esc(AT.day.verified(stampLocal(b.verified_at))) : esc(AT.day.unverified)}</div>`;
-  const noteBox = (b) => `<p class="field"><label for="note-${esc(b.id)}">${AT.day.noteFor(esc(b.name))}</label><textarea id="note-${esc(b.id)}" name="note_${esc(b.id)}" maxlength="500" rows="3"></textarea></p>`;
+  const verifiedLine = (b) => !relay || !b.email || b.status === "pending" || b.status === "cancelled" ? "" : `<div class="mail">${b.verified_at ? esc(AT.day.verified(stampLocal(b.verified_at))) : esc(AT.day.unverified)}</div>`;
+  const noteBox = (b, pre = "") => `<p class="field"><label for="${pre}note-${esc(b.id)}">${AT.day.noteFor(esc(b.name))}</label><textarea id="${pre}note-${esc(b.id)}" name="note_${esc(b.id)}" maxlength="500" rows="3"></textarea></p>`;
+  // The questionnaire of each booking that is confirmed or done: the link to open here (the lab's computer included) and the code.
+  const quests = new Map();
+  for (const b of bookingBy.values()) if (b.status === "confirmed" || b.status === "attended") quests.set(b.id, await D.questOf(db, b, reg));
+  const questLine = (b) => { const q = quests.get(b.id); if (!q) return b.qcode ? `<div class="mail">${esc(AT.quest.code)}<strong>${esc(b.qcode)}</strong></div>` : ""; return `<div class="mail"><a class="lnk" href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">${esc(AT.quest.open)}<span class="sr-only"> ${esc(b.name)}</span></a>${q.code ? ` · ${esc(AT.quest.code)}<strong>${esc(q.code)}</strong>` : ""}</div>`; };
   const row = (t) => {
     const b = bookingBy.get(t);
     const isOpen = x.slots.has(t);
@@ -999,20 +1079,22 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
       const btns = [];
       if (mark && started) btns.push(`<button name="do" value="attended:${esc(b.id)}" class="${b.status === "attended" ? "on" : "plain"}" aria-pressed="${b.status === "attended"}">${esc(AT.day.attended)}</button>`, `<button name="do" value="noshow:${esc(b.id)}" class="${b.status === "noshow" ? "on" : "plain"}" aria-pressed="${b.status === "noshow"}">${esc(AT.day.noshow)}</button>`);
       else if (mark) btns.push(`<span class="wait">${esc(AT.day.notStarted)}</span>`);
-      if (b.status === "noshow" && relay)
+      if (b.status === "confirmed" && b.date >= today) btns.push(`<a class="btn-link" href="${esc(`${href(view.month, d)}${sq(view.s)}&mv=${b.id}#desk`)}">${esc(AT.desk.move)}<span class="sr-only"> ${esc(b.name)}</span></a>`);
+      if (b.status === "noshow" && relay && b.email)
         btns.push(`<details class="confirm"><summary>${esc(AT.day.rebookSummary)}</summary><div class="confirm-box"><p>${AT.day.rebookTextHtml(esc(b.name))}</p>${noteBox(b)}<button name="do" value="rebook:${esc(b.id)}" class="plain">${esc(AT.day.rebookSend)}</button></div></details>`);
       if (b.status === "pending" && relay) btns.push(`<button name="do" value="resend:${esc(b.id)}" class="plain">${esc(AT.day.resend)}</button>`);
       if ((b.status === "pending" || b.status === "confirmed") && b.date >= today)
-        btns.push(`<details class="confirm"><summary>${esc(AT.day.cancelSummary)}</summary><div class="confirm-box"><p>${AT.day.cancelAskHtml(esc(b.name), relay)}</p>${noteBox(b)}<button name="do" value="cancel:${esc(b.id)}" class="danger">${esc(AT.day.cancelYes)}</button></div></details>`);
+        btns.push(`<details class="confirm"><summary>${esc(AT.day.cancelSummary)}</summary><div class="confirm-box"><p>${b.email ? AT.day.cancelAskHtml(esc(b.name), relay) : AT.desk.cancelAskHtml(esc(b.name))}</p>${b.email && relay ? noteBox(b) : ""}<button name="do" value="cancel:${esc(b.id)}" class="danger">${esc(AT.day.cancelYes)}</button></div></details>`);
       const expiry = b.status === "pending" && b.expires_at ? `<div class="mail">${esc(AT.day.expires(clockLocal(b.expires_at)))}</div>` : "";
       const breakTag = inBrk(t) ? ` <span class="wait">${esc(AT.day.bookedInBreak)}</span>` : "";
-      return `<li class="slot-row s-booked"><div class="sr-time">${range(t)}</div><div class="sr-state"><strong>${esc(b.name)}</strong> <span class="tag t-${esc(b.status)}">${esc(STATUS_LABEL[b.status] || b.status)}</span>${breakTag}<div class="mail"><span class="addr">${esc(b.email)}</span> · ${writeLink(b)} · ${studyTag(b)}${esc(AT.day.code)}${esc(codes.get(b.id))}</div>${verifiedLine(b)}${expiry}${mailLine(logs.get(b.id))}</div><div class="sr-act">${btns.join("")}</div></li>`;
+      return `<li class="slot-row s-booked"><div class="sr-time">${range(t)}</div><div class="sr-state"><strong>${esc(b.name)}</strong> <span class="tag t-${esc(b.status)}">${esc(STATUS_LABEL[b.status] || b.status)}</span>${breakTag}<div class="mail">${reach(b)} · ${studyTag(b)}${esc(AT.day.code)}${esc(codes.get(b.id))}</div>${questLine(b)}${verifiedLine(b)}${expiry}${mailLine(logs.get(b.id))}</div><div class="sr-act">${btns.join("")}</div></li>`;
     }
+    const book = canEdit && isOpen ? `<a class="btn-link" href="${esc(`${href(view.month, d)}${sq(view.s)}&bk=${t}#desk`)}">${esc(AT.desk.add)}<span class="sr-only"> ${esc(t)}</span></a>` : "";
     const toggle = canEdit ? `<button name="do" value="slot:${d}T${t}" class="plain">${esc(isOpen ? AT.day.closeSlot : AT.day.openSlot)}</button>` : "";
     const tooLate = isOpen && localToMinutes(d, t) < minOpenMin;
     const inPause = isOpen && inBrk(t);
     const freeText = inPause ? AT.day.freeInBreak : tooLate ? (d === today && flex ? AT.day.freeNotOffered : AT.day.freeTooLate(lateText)) : AT.day.free;
-    return `<li class="slot-row ${isOpen ? "s-free" : "s-off"}"><div class="sr-time">${range(t)}</div><div class="sr-state"><span class="tag ${isOpen ? "t-free" : "t-off"}">${esc(isOpen ? freeText : AT.day.slotClosed)}</span></div><div class="sr-act">${toggle}</div></li>`;
+    return `<li class="slot-row ${isOpen ? "s-free" : "s-off"}"><div class="sr-time">${range(t)}</div><div class="sr-state"><span class="tag ${isOpen ? "t-free" : "t-off"}">${esc(isOpen ? freeText : AT.day.slotClosed)}</span></div><div class="sr-act">${book}${toggle}</div></li>`;
   };
   // A closed day with "available today" on: the public sees the hours of "available today", so the generic closed note would mislead.
   const flexClosed = !x.open && d === today && flex ? `<p class="note">${esc(AT.day.flexClosed(flex.from, flex.until))}</p>` : "";
@@ -1021,8 +1103,10 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
     : allTimes.length
       ? `${flexClosed}<h3>${esc(AT.day.bookings)}</h3><ul class="slot-list">${allTimes.map(row).join("")}</ul>`
       : flexClosed || `<p class="note">${esc(past ? AT.day.noneThen : AT.day.closedNote)}</p>`;
+  // A cancellation the site could not announce (e-mails off, or refused): the link opens the message already written, in the person's language.
+  const tellCancelled = (b) => { const m = tplCancelled(env, b); return `<a class="lnk" href="${esc(mailtoUrl(b.email, [["subject", m.subject], ["body", m.text]]))}">${esc(AT.desk.tellCancelled)}</a>`; };
   const cancelledNote = cancelled.length
-    ? `<details class="cancelled"><summary>${esc(AT.day.cancelledSummary(cancelled.length))}</summary><ul class="now-list">${cancelled.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong> ${writeLink(b)}${mailLine(logs.get(b.id))}</li>`).join("")}</ul></details>`
+    ? `<details class="cancelled"${/^cancel-(off|fail)$/.test(qs.get("m") || "") ? " open" : ""}><summary>${esc(AT.day.cancelledSummary(cancelled.length))}</summary><ul class="now-list">${cancelled.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong> ${b.cancelled_by ? `<span class="count">${esc(AT.desk.cancelledBy[b.cancelled_by] || "")}</span> ` : ""}${!b.email ? "" : b.cancelled_by === "lab" && !(logs.get(b.id) || []).some((r) => r.kind === "cancelled" && r.ok) ? tellCancelled(b) : writeLink(b)}${mailLine(logs.get(b.id))}</li>`).join("")}</ul></details>`
     : "";
   // "This week" is the week of the day shown, and on a Saturday or a Sunday the coming one; the buttons say which dates they open.
   const weekend = weekday(d) === 0 || weekday(d) === 6;
@@ -1030,9 +1114,41 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
   const weekBtn = `<form method="post" action="/admin/do" class="week">${hid(csrf, view)}<button name="do" value="week:${d}" class="plain">${esc(AT.day.openWeek(prettyDay(wk), prettyDay(addDays(wk, 4)), weekend))}</button><p class="note">${esc(AT.day.openWeekNote)}${weekend ? ` ${esc(AT.day.openWeekendNote)}` : ""}</p>
 <p class="note">${esc(AT.day.openWeeks(prettyDay(wk)))}</p>
 <p class="field weeks"><label for="weeks">${esc(AT.day.weeksLabel)}</label><select id="weeks" name="weeks">${[1, 2, 4, 8].map((n) => `<option value="${n}">${n}</option>`).join("")}</select> <button name="do" value="weeks:${d}" class="plain">${esc(AT.day.openWeeksBtn)}</button></p></form>`;
+  // ---- the two forms of the researcher's desk, opened by a link of the slot list: ?bk=HH:MM books that free slot for someone, ?mv=<id>
+  // moves that booking. A form of its own, above the list (the list is one form already).
+  const DK = AT.desk;
+  const leave = `<a class="lnk" href="${esc(`${href(view.month, d)}${sq(view.s)}`)}">${esc(DK.back)}</a>`;
+  const bk = qs.get("bk") || "", mv = canEdit ? [...bookingBy.values()].find((b) => b.id === qs.get("mv") && b.status === "confirmed") : null;
+  let desk = "";
+  if (mv) {
+    const openAll = new Set(await D.openDays(db, today, horizon));
+    const takenAll = await D.takenSlots(db, today, horizon);
+    const free = (await D.slotsBetween(db, today, horizon)).filter((s) => openAll.has(s.date) && !takenAll.has(`${s.date}T${s.time}`) && !slotStarted(s.date, s.time, today, c.nowTime));
+    const groups = [...new Set(free.map((s) => s.date))].map((day) => `<optgroup label="${esc(prettyDay(day))}">${free.filter((s) => s.date === day).map((s) => `<option value="${s.date}T${s.time}">${esc(`${dayMonth(day)}, ${range(s.time)}`)}${inBrk(s.time) ? ` (${esc(DK.inBreak)})` : ""}</option>`).join("")}</optgroup>`).join("");
+    desk = `<section class="desk" id="desk" aria-labelledby="desk-title"><h3 id="desk-title">${esc(DK.moveTitle)}${esc(mv.name)}</h3><p>${esc(DK.moveNow)}<strong>${esc(prettyDay(mv.date))}, ${range(mv.time)}</strong></p>
+${groups ? `<form method="post" action="/admin/do">${hid(csrf, view)}<input type="hidden" name="move_from" value="${mv.date}T${mv.time}">
+<p class="field"><label for="move-to">${esc(DK.moveTo)}</label><select id="move-to" name="move_to" required>${groups}</select></p>
+${mv.email && relay ? `<p class="note">${esc(DK.moveMail)}</p>${noteBox(mv, "desk-")}` : `<p class="note">${esc(DK.moveNoMail)}</p>`}
+<p class="btnrow"><button name="do" value="move:${esc(mv.id)}" class="big">${esc(DK.moveSave)}</button> ${leave}</p></form>` : `<p class="note">${esc(DK.moveNone)}</p><p>${leave}</p>`}</section>`;
+  } else if (canEdit && x.open && ((x.slots.has(bk) && !bookingBy.has(bk)) || extra.desk)) {
+    const e = extra.desk || { error: "", field: "", values: {} };
+    const v = e.values;
+    const bad = (k) => (e.field === k ? ' aria-invalid="true" aria-describedby="desk-err"' : "");
+    const err = e.error ? `<p class="error" id="desk-err" role="alert">${esc(e.error)}</p>` : "";
+    const still = x.slots.has(bk) && !bookingBy.has(bk);
+    desk = `<section class="desk" id="desk" aria-labelledby="desk-title"><h3 id="desk-title">${esc(DK.addTitle)}${esc(range(bk))}</h3>${err}
+${still ? `<p class="note">${esc(DK.addIntro)}</p><form method="post" action="/admin/do#desk">${hid(csrf, view)}
+<p class="field"><label for="bk-name">${esc(DK.name)}</label><input id="bk-name" name="bk_name" type="text" required maxlength="40" autocomplete="off" value="${esc(v.name || "")}"${bad("name")}></p>
+<p class="field"><label for="bk-email">${esc(DK.email)}</label><input id="bk-email" name="bk_email" type="email" maxlength="120" autocomplete="off" value="${esc(v.email || "")}"${bad("email")}></p>
+<p class="note">${esc(relay ? DK.mailOn : DK.mailOff)}</p>
+${manyOpen ? `<p class="field"><label for="bk-study">${esc(DK.study)}</label><select id="bk-study" name="bk_study"${bad("study")}>${actives.map((y) => `<option value="${esc(y.id)}"${y.id === (v.study || reg.active) ? " selected" : ""}>${esc(y.name)}</option>`).join("")}</select></p>` : ""}
+${LANGS.length > 1 ? `<p class="field"><label for="bk-lang">${esc(DK.lang)}</label><select id="bk-lang" name="bk_lang">${LANGS.map((l) => `<option value="${l}"${l === (v.lang || LANGS[0]) ? " selected" : ""}>${esc(cap(LANG_NAME[l]))}</option>`).join("")}</select></p>` : ""}
+<p class="check"><label><input type="checkbox" name="bk_agree" value="1" required${v.agree ? " checked" : ""}${bad("agree")}> <span>${esc(DK.agree)}</span></label></p>
+<p class="btnrow"><button name="do" value="add:${d}T${esc(bk)}" class="big">${esc(DK.save)}</button> ${leave}</p></form>` : `<p>${leave}</p>`}</section>`;
+  }
   const panel = `<section class="surface panel" aria-labelledby="day-title">
 <div class="panel-head"><h2 id="day-title">${esc(prettyDay(d))}</h2><span class="pill ${pill[0]}">${esc(pill[1])}</span></div>
-<form method="post" action="/admin/do">${hid(csrf, view)}${act}${noticeAct}${slotList}${cancelledNote}</form>
+${desk}<form method="post" action="/admin/do">${hid(csrf, view)}${act}${noticeAct}${slotList}${cancelledNote}</form>
 ${weekBtn}</section>`;
 
   // ---- próximas reservas (a partir de pasado mañana) ----
@@ -1116,6 +1232,17 @@ ${fieldHtml({ id: id("reqs"), name: FIELD("reqs", l), label: AT.studies.fReqs, h
   const stateNow = rf ? String(rf.f.get("public_state") ?? effState) : effState;
   const stateField = `<div class="field-block"><p class="field"><label for="st-state">${esc(AT.studies.fState)}</label><select id="st-state" name="public_state" aria-describedby="st-state-hint">${PUBLIC_STATES.map((k) => `<option value="${k}"${k === stateNow ? " selected" : ""}>${esc(AT.studies.stateOpts[k])}</option>`).join("")}</select></p>
 <p class="note" id="st-state-hint">${esc(AT.studies.stateNote)}${isActive(sel) ? ` ${esc(AT.studies.stateActive)}` : ""}</p></div>`;
+  // The questionnaire: an address with placeholders, when the person gets it, the shape of the codes; and the codes already given.
+  const Q = AT.quest, sq0 = sel.quest || { url: "", when: "booked", shape: "A123" };
+  const pickOne = (id, name, label, keys, now, words) => `<p class="field"><label for="${id}">${esc(label)}</label><select id="${id}" name="${name}">${keys.map((k) => `<option value="${k}"${k === now ? " selected" : ""}>${esc(words[k])}</option>`).join("")}</select></p>`;
+  const codesNow = await D.questCodes(db, sel.id);
+  const questField = `<fieldset class="lang-box" id="st-quest"><legend>${esc(Q.title)}</legend><p class="note">${esc(Q.intro)}</p>
+${fieldHtml({ id: "st-quest-url", name: "quest_url", label: Q.url, hint: Q.urlHint, value: val("quest_url", sq0.url), max: QUEST_MAX, err: errOf("quest_url") })}
+<p class="note">${esc(Q.example)}<br><code>https://example.org/survey?code={code}&amp;lang={lang}</code></p>
+${pickOne("st-quest-when", "quest_when", Q.when, QUEST_WHEN, val("quest_when", sq0.when), Q.whenOpts)}
+${pickOne("st-quest-shape", "quest_shape", Q.shape, Object.keys(QUEST_SHAPES), val("quest_shape", sq0.shape), Q.shapeOpts)}
+${sel.quest && questIsLocal(sel.quest) ? `<p class="note">${esc(Q.local)}</p>` : ""}${hasCodes(sel) ? `<p class="why" role="note">${esc(Q.privacy)}</p>` : ""}
+${codesNow.length ? `<details class="confirm"><summary>${esc(Q.codes(codesNow.length))}</summary><p class="field"><label for="st-codes">${esc(Q.codesNote)}</label><textarea id="st-codes" readonly rows="6">${esc(codesNow.join("\n"))}</textarea></p></details>` : ""}</fieldset>`;
   const canActivate = !isActive(sel) && !sel.archived && (reg.table || (C.twoStudies && (sel.id === "study1" || sel.id === "study2")));
   const edit = form(`<h3 id="studies-edit">${esc(AT.studies.editTitle)}: ${esc(sel.name)}</h3>
 <p class="note">${esc(AT.studies.plainNote)}</p>
@@ -1127,6 +1254,7 @@ ${stateField}
 <fieldset class="lang-box"><legend>${esc(AT.studies.declTitle)}</legend>
 <p class="check"><label><input type="checkbox" name="epilepsy" value="1"${on("epilepsy", sel.declarations.epilepsy) ? " checked" : ""}> <span>${esc(AT.studies.fEpilepsy)}</span></label></p>
 <p class="check"><label><input type="checkbox" name="vestibular" value="1"${on("vestibular", sel.declarations.vestibular) ? " checked" : ""}> <span>${esc(AT.studies.fVestibular)}</span></label></p></fieldset>
+${questField}
 ${LANGS.map(langBox).join("\n")}
 <p class="btnrow"><button name="do" value="study-save:${esc(sel.id)}" class="big">${esc(AT.studies.save)}</button>${canActivate ? ` <button name="do" value="study-save-open:${esc(sel.id)}" class="plain">${esc(AT.studies.saveOpen)}</button>` : ""}</p>`);
 
@@ -1139,6 +1267,8 @@ ${LANGS.map(langBox).join("\n")}
 
   const consentLink = `<section class="surface" aria-labelledby="cs-open"><h3 id="cs-open">${esc(AT.consent.open)}: ${esc(sel.name)}</h3><p class="note">${esc(AT.consent.openNote)}</p>
 <p class="btnrow"><a class="btn-link" href="${esc(`/admin?s=studies&st=${sel.id}&c=consent#consent-edit`)}">${esc(AT.consent.open)}</a></p></section>`;
+  const printLinks = `<section class="surface" aria-labelledby="st-print"><h3 id="st-print">${esc(AT.print.title)}: ${esc(sel.name)}</h3><p class="note">${esc(AT.print.intro)}</p>
+${LANGS.map((l) => `<p class="btnrow">${LANGS.length > 1 ? `<span class="note">${esc(cap(LANG_NAME[l]))}:</span> ` : ""}${PRINT_KINDS.map((k) => `<a class="btn-link" href="${esc(`/admin/print?study=${sel.id}&lang=${l}&kind=${k}`)}">${esc(AT.print[k])}</a>`).join(" ")}</p>`).join("\n")}</section>`;
   // The preview links change its language and stay on the preview.
   const preview = `<section class="surface" id="studies-preview" aria-labelledby="pv-title"><h3 id="pv-title">${esc(AT.studies.preview)}: ${esc(sel.name)}</h3>
 <p class="note">${esc(AT.studies.previewNote)}</p><p class="note">${esc(AT.studies.previewOrder)}</p>
@@ -1152,6 +1282,7 @@ ${switchBlock}
 <h3 id="st-list">${esc(AT.studies.listTitle)}</h3><ul class="study-list">${reg.studies.map(row).join("")}</ul>${fresh}</section>
 <section class="surface">${edit}<hr>${archive}<p class="note">${esc(AT.studies.archiveNote)}</p></section>
 ${consentLink}
+${printLinks}
 ${preview}
 </div>`;
 }
@@ -1169,7 +1300,8 @@ function consentEditor(sel, view, csrf, stHref, rf) {
     const c = stored(l);
     const d = consentDefaults(l, sel);
     const facts = publicFacts(l, sel);
-    const warn = consentWarnings(l, sel).includes("epilepsy") ? `<p class="banner consent-warn" role="alert">${esc(t.warnEpilepsy)}</p>` : "";
+    const warns = consentWarnings(l, sel);
+    const warn = [["epilepsy", t.warnEpilepsy], ["code", t.warnCode]].filter(([k]) => warns.includes(k)).map(([, w]) => `<p class="banner consent-warn" role="alert">${esc(w)}</p>`).join("");
     const field = (f) => {
       const key = CONSENT_FORM(f, l);
       const one = f === "heading" || f === "duration";

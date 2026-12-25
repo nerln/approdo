@@ -24,7 +24,7 @@ test("a booking end to end on the file: open a day in the dashboard, book, confi
   const s = await adminSession(env);
   assert.equal(code(await adminDo(env, s, `open:${DAY}`)), "open");
   assert.deepEqual(await D.openDays(db, DAY, DAY), [DAY]);
-  assert.equal(await D.getSetting(db, "schema_version"), "3");
+  assert.equal(await D.getSetting(db, "schema_version"), "4");
 
   // a visitor books: pending, a mail with the confirmation link
   const r = await book(env, { slot: `${DAY}T${A}` }, { fetchFn: m.fn });
@@ -125,7 +125,7 @@ test("an empty or placeholder admin password keeps the panel closed; nothing fro
   const dir = scratch(t);
   const config = configFor(dir, { PUBLIC_HOST: HOST, ADMIN_PASSWORD: "change-me-use-16-or-more-characters", HOME: "/root", SECRET_UNRELATED: "x", MAIL_RELAY_KEY: "k".repeat(32) });
   const { port, app } = await start(t, config);
-  assert.deepEqual(Object.keys(app.env).sort(), ["ASSETS", "DB", "MAIL_RELAY_KEY"], "only the settings that were given, plus the two bindings");
+  assert.deepEqual(Object.keys(app.env).sort(), ["ASSETS", "DB", "MAIL_RELAY_KEY", "SELF_HOSTED"], "only the settings that were given, plus the two bindings and the note that this is the self-hosted server");
   const r = await get(port, "/admin", { headers: { host: HOST } });
   assert.equal(r.status, 503, "the panel answers that it is closed");
   assert.ok(!/name="password"/.test(r.body.toString()), "no login form while there is no real password");

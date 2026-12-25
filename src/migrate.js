@@ -67,6 +67,17 @@ export const UPGRADES = [
       ]);
     },
   },
+  {
+    version: 4,
+    // The questionnaire of a study: the participant code of a booking (empty for every booking there is), whether its e-mail went out, and
+    // the codes already given. And who cancelled a booking.
+    async run(db) {
+      await addColumn(db, "bookings", "qcode", "TEXT");
+      await addColumn(db, "bookings", "qsent", "INTEGER NOT NULL DEFAULT 0");
+      await addColumn(db, "bookings", "cancelled_by", "TEXT");
+      await batch(db, DDL.filter((s) => /^CREATE TABLE IF NOT EXISTS quest_codes\b/.test(s)));
+    },
+  },
 ];
 export const SCHEMA_VERSION = UPGRADES[UPGRADES.length - 1].version;
 

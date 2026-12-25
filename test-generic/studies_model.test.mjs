@@ -15,11 +15,11 @@ const tables = (DB) => DB.raw.prepare("SELECT name FROM sqlite_master WHERE type
 const cols = (DB, t) => DB.raw.prepare(`PRAGMA table_info(${t})`).all().map((r) => `${r.name} ${r.type}${r.notnull ? " NOT NULL" : ""}${r.pk ? ` PK${r.pk}` : ""}`);
 
 // ---- schema ------------------------------------------------------------------------------------------------------------------
-test("schema version 3 has the tables studies and tallies (counts per ISO week), with the columns of the specification", async () => {
-  assert.equal(SCHEMA_VERSION, 3);
-  assert.equal(UPGRADES[UPGRADES.length - 1].version, 3);
+test("schema version 4 has the tables studies and tallies (counts per ISO week), with the columns of the specification", async () => {
+  assert.equal(SCHEMA_VERSION, 4);
+  assert.equal(UPGRADES[UPGRADES.length - 1].version, 4);
   const DB = makeDB();
-  assert.equal(version(DB), "3");
+  assert.equal(version(DB), "4");
   assert.deepEqual(cols(DB, "studies"), ["id TEXT PK1", "position INTEGER NOT NULL", "data TEXT NOT NULL", "updated_at TEXT NOT NULL"]);
   assert.deepEqual(cols(DB, "tallies"), ["study TEXT NOT NULL PK1", "week TEXT NOT NULL PK2", "status TEXT NOT NULL PK3", "n INTEGER NOT NULL"]);
   // src/schema.js (what the Worker runs) and schema.sql (what the tests load) describe the same two tables
@@ -41,7 +41,7 @@ test("a version-1 database is upgraded to the current version in place: the new 
   DB.raw.prepare("INSERT INTO bookings (id, token, study, date, time, name, email, email_key, status, created_at, reminded, lang) VALUES ('v1','tok-version-one-aaaaaaaaaa','study1','2026-11-18','10:00','Old Booking','old@example.org','old@example.org','confirmed',?,0,'en')").run(NOW.toISOString());
   assert.ok(!tables(DB).includes("studies") && !tables(DB).includes("tallies"));
   await ensureSchema(DB);
-  assert.equal(version(DB), "3");
+  assert.equal(version(DB), "4");
   assert.ok(tables(DB).includes("studies") && tables(DB).includes("tallies"));
   assert.deepEqual(cols(DB, "tallies").slice(0, 2), ["study TEXT NOT NULL PK1", "week TEXT NOT NULL PK2"], "a version-1 database gets the weekly tallies at once");
   assert.equal(DB.raw.prepare("SELECT count(*) n FROM studies").get().n, 0, "the upgrade writes no study: the site keeps using the configuration");
@@ -62,7 +62,7 @@ test("a brand-new empty database gets both tables from the first request", async
   const DB = makeDB(false);
   await ensureSchema(DB);
   assert.ok(tables(DB).includes("studies") && tables(DB).includes("tallies"));
-  assert.equal(version(DB), "3");
+  assert.equal(version(DB), "4");
 });
 
 test("version 3 turns the daily tallies of a version-2 database into weekly ones (summed into the Monday), keeps everything else, and is idempotent", async () => {
@@ -77,7 +77,7 @@ test("version 3 turns the daily tallies of a version-2 database into weekly ones
   put("study1", "2026-11-22", "noshow", 1); put("study1", "2026-11-23", "attended", 5); put("study2", "2026-11-09", "cancelled", 7);
   DB.raw.prepare("INSERT INTO bookings (id, token, study, date, time, name, email, email_key, status, created_at, reminded, lang) VALUES ('v2','tok-version-two-aaaaaaaaaa','study1','2026-11-18','10:00','Kept Booking','k@example.org','k@example.org','confirmed',?,0,'en')").run(NOW.toISOString());
   await ensureSchema(DB);
-  assert.equal(version(DB), "3");
+  assert.equal(version(DB), "4");
   assert.deepEqual(cols(DB, "tallies"), ["study TEXT NOT NULL PK1", "week TEXT NOT NULL PK2", "status TEXT NOT NULL PK3", "n INTEGER NOT NULL"]);
   const weekly = () => DB.raw.prepare("SELECT study, week, status, n FROM tallies ORDER BY study, week, status").all().map((r) => ({ ...r }));
   const expected = [

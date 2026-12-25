@@ -58,5 +58,5 @@ out.reminder = { status: rem.status, mails: sent.map((m) => m.text) };
 // the admin checklist names the address in use
 const s = await adminSession(env);
 const panel = await (await handle(get("/admin?s=all", { cookie: s.cookie }), env, ctx())).text();
-out.adminLine = (/<li class="[a-z]+">[^<]*(?:dirección pública|indirizzo pubblico)[^<]*<\/li>/.exec(panel) || [""])[0];
+out.adminLine = (/<li class="[a-z]+">[^<]*(?:dirección pública|indirizzo pubblico|public address)[^<]*<\/li>/.exec(panel) || [""])[0];
 console.log(JSON.stringify(out));

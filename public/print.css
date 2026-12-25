@@ -1,0 +1,38 @@
+/* The poster and the cards that the dashboard prints (src/print.js). On screen the sheet is drawn at its real size. */
+@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{margin:0;background:#e9e9e6;color:#111;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+p,h1,ul{margin:0;padding:0}
+.pr-screen{max-width:210mm;margin:0 auto;padding:16px;font-size:15px}
+.pr-screen p+p{margin-top:8px}
+.pr-screen a{color:inherit;overflow-wrap:anywhere}
+.pr-warn{padding:8px 12px;border:1px solid #8a5a00;background:#fff4d6}
+.pr-poster,.pr-cards{width:210mm;height:297mm;margin:0 auto;background:#fff;overflow:hidden}
+.pr-lab{font-size:12pt;color:#333}
+.pr-poster{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.pr-band{padding:18mm 18mm 14mm;background:var(--print-band,#1f3a38);color:var(--print-fg,#fff)}
+.pr-band .pr-lab{color:inherit}
+.pr-poster h1{margin:12mm 0 0;font-size:58pt;line-height:1;letter-spacing:-.025em;text-wrap:balance}
+.pr-poster h1.len-1{font-size:42pt}
+.pr-poster h1.len-2{font-size:30pt}
+.pr-body{display:flex;flex:1;flex-direction:column;min-height:0;padding:12mm 18mm 16mm}
+.pr-lead{font-size:20pt}
+.pr-lead.len-1{font-size:15pt}
+.pr-lead.len-2{font-size:11.5pt}
+.pr-lead.len-3{font-size:9pt}
+.pr-facts{display:flex;flex-wrap:wrap;gap:1mm 6mm}
+.pr-poster .pr-facts{margin-top:8mm;padding-top:5mm;border-top:.6mm solid #111;font-size:20pt}
+.pr-poster .pr-code{display:grid;grid-template-columns:92mm 1fr;gap:4mm;align-items:center;margin:auto 0 0 -9mm;font-size:18pt}
+.pr-poster .pr-code strong{display:block;margin-top:2mm;font-size:20pt}
+.qr{display:block;width:100%;height:auto}
+.pr-cards{list-style:none;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,1fr)}
+.pr-card{display:grid;grid-template-columns:1fr 34mm;gap:4mm;padding:8mm;border:.1mm dashed #999;overflow:hidden;overflow-wrap:anywhere;font-size:9.5pt}
+.pr-card>div:first-child{display:flex;flex-direction:column;gap:3mm}
+.pr-card .pr-lab{margin-top:auto;font-size:8pt}
+.pr-card .pr-facts{display:block}
+.pr-card .pr-facts span{display:block}
+.pr-card .pr-code p{margin-top:1mm;font-size:7pt;line-height:1.2;text-align:center}
+.pr-card-title{font-size:15pt;font-weight:700;line-height:1.12;letter-spacing:-.01em}
+.pr-card-title.len-1{font-size:12pt}
+.pr-card-title.len-2{font-size:9.5pt}
+@media print{body{background:none}.pr-screen{display:none}}

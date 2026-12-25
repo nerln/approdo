@@ -195,10 +195,12 @@ test("/healthz answers without a Host name and without the application, and says
 test("shutdown (in process): the request in progress finishes, new connections are refused, the database is closed", async (t) => {
   let release;
   const gate = new Promise((r) => { release = r; });
-  const slow = async () => { await gate; return new Response("finished", { headers: { "content-type": "text/plain" } }); };
+  let arrived;
+  const here = new Promise((r) => { arrived = r; }); // the request is in the server: a fixed wait is not enough on a busy computer
+  const slow = async () => { arrived(); await gate; return new Response("finished", { headers: { "content-type": "text/plain" } }); };
   const { port, app, lines } = await start(t, configFor(scratch(t), { PUBLIC_HOST: HOST, SHUTDOWN_GRACE_MS: "5000" }), { handle: slow });
   const inflight = get(port, "/slow", { headers: { host: HOST } });
-  await new Promise((r) => setTimeout(r, 100));
+  await here;
   const stopping = app.shutdown("test");
   await new Promise((r) => setTimeout(r, 100));
   await assert.rejects(() => get(port, "/", { headers: { host: HOST } }), /ECONNREFUSED|ECONNRESET/, "no new connection while stopping");
@@ -215,12 +217,14 @@ test("shutdown (in process): the request in progress finishes, new connections a
 });
 
 test("shutdown: a request that outlives the grace time is cut, and idle keep-alive connections do not hold it up", async (t) => {
-  const never = () => new Promise(() => {});
+  let arrived;
+  const here = new Promise((r) => { arrived = r; });
+  const never = () => { arrived(); return new Promise(() => {}); };
   const { port, app } = await start(t, configFor(scratch(t), { PUBLIC_HOST: HOST, SHUTDOWN_GRACE_MS: "300" }), { handle: never });
   const stuck = get(port, "/stuck", { headers: { host: HOST } }).catch((e) => e.code);
   const idle = net.connect(port, "127.0.0.1");
   await new Promise((r) => idle.once("connect", r));
-  await new Promise((r) => setTimeout(r, 100));
+  await here;
   const t0 = Date.now();
   await app.shutdown("test");
   assert.ok(Date.now() - t0 < 3000);

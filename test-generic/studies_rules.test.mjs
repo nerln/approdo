@@ -627,7 +627,7 @@ test("the public name field has its own message for angle brackets, '@' and cont
   }
 });
 
-test("scripts/preview.mjs accepts --now with an instant and runs on that fixed clock; a bad value is refused", async () => {
+test("scripts/preview.mjs accepts --now with an instant and starts its clock there; a bad value is refused", async () => {
   const { spawn, spawnSync } = await import("node:child_process");
   const root = new URL("..", import.meta.url).pathname;
   const bad = spawnSync(process.execPath, ["scripts/preview.mjs", "--now", "tomorrow"], { cwd: root, encoding: "utf8", timeout: 20_000 });
@@ -641,8 +641,8 @@ test("scripts/preview.mjs accepts --now with an instant and runs on that fixed c
   child.stdout.on("data", (d) => { out += d; });
   child.stderr.on("data", (d) => { out += d; });
   try {
-    for (let i = 0; i < 100 && !out.includes("Fixed clock"); i++) await new Promise((r) => setTimeout(r, 100));
-    assert.match(out, /Fixed clock: 2026-11-16T09:00:00\.000Z/);
+    for (let i = 0; i < 100 && !out.includes("runs from there"); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.match(out, /Clock of the site: it started at 2026-11-16T09:00:00\.000Z/);
     const pw = /Admin password:\s+(\S+)/.exec(out)[1];
     const base = `http://127.0.0.1:${port}`;
     const login = await (await loopbackFetch(`${base}/admin`)).text();

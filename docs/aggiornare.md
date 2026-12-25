@@ -12,6 +12,13 @@ passi, a mano.
 
 ## Che cosa cambia tra una versione e l'altra
 
+- **0.7.0.** Il database passa da solo alla versione 4 dello schema, alla prima visita: tre colonne in più nelle prenotazioni e una tabella per i codici dei
+  questionari. Nessun comando da lanciare; prima di aggiornare un sito con prenotazioni vere fai comunque una copia del database con
+  `npx wrangler d1 export <nome-del-database> --remote --output copia.sql` (il file contiene nomi ed e-mail: cancellalo quando non serve più). Che cosa cambia da solo:
+  - *Informativa di serie.* Non dice più per quanti anni si conservano i dati dello studio, né che possono essere pubblicati: rimanda al foglio di consenso. Sul server
+    tuo non nomina più Cloudflare e Google. Se hai scritto un testo tuo in `texts`, resta il tuo.
+  - *Pannello.* Con le e-mail spente non c'è più la casella del messaggio quando annulli: c'è un link con il messaggio già scritto.
+  - Il resto (prenotare per qualcuno, spostare, questionario, locandina) compare nel pannello e non cambia niente finché non lo usi.
 - **0.6.0.** Dalla 0.5.0 non c'è nessun passo sul database: non cambia lo schema e non c'è nessuna migrazione. Due cose cambiano da sole nella pagina
   pubblica, senza che tu tocchi un'impostazione. *Calendario.* Il modulo di prenotazione ha un calendario del mese per scegliere il giorno:
   i giorni con turni liberi sono pulsanti, gli altri sono muti; toccando un giorno compaiono i suoi orari. Se ci sono giorni aperti in più mesi,
@@ -130,3 +137,7 @@ Cloudflare conserva le pubblicazioni precedenti: nella dashboard, Workers & Page
 in produzione una versione precedente (Rollback). Il database però non torna indietro da solo: per questo gli aggiornamenti del
 modello sono pensati per aggiungere colonne e tabelle senza togliere niente, e il codice precedente continua a funzionare con un
 database che ha qualcosa in più.
+
+Tornare dalla 0.7.0 alla 0.6.0 funziona, con tre cose da sapere: la 0.6.0 non conosce le prenotazioni senza e-mail e conta i loro promemoria come falliti;
+la sua pagina sulla privacy dice che le prenotazioni non si collegano mai ai codici partecipante, anche finché esistono prenotazioni con un codice; e se con
+quella versione salvi uno studio, l'indirizzo del questionario si perde e va riscritto dopo l'aggiornamento.

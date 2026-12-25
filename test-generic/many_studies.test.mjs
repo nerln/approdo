@@ -262,10 +262,12 @@ test("with JavaScript: booking.js switches the page without a reload, and the ch
 // The golden hashes were first taken with the code of the commit before this feature (the home page in every language, form token removed),
 // for the shipped test configurations. In 0.6.0 they were taken again for the month calendar: the page of 0.5.0 with the block
 // <div class="cal" id="cal" ...> removed and the data-date attributes of the day fieldsets removed is byte for byte the old page.
-// A configuration that is not listed fails the test, with the way to regenerate its entry.
-test("the page with one open study is byte for byte what it was", async () => {
+// A configuration of the repository (config/) that is not listed fails the test, with the way to regenerate its entry. The configuration of
+// a lab has no golden page to be compared with, and the test is skipped for it.
+test("the page with one open study is byte for byte what it was", async (t) => {
   const gold = JSON.parse(readFileSync(new URL("./golden_home.json", import.meta.url), "utf8"));
   const key = createHash("sha256").update(JSON.stringify(C)).digest("hex").slice(0, 16);
+  if (!gold[key] && process.env.APPRODO_OWN_CONFIG === "1" && process.env.APPRODO_GOLDEN !== "print") return t.skip("your own configuration: nothing to compare its page with");
   const { env } = await setup();
   const pages = [];
   for (const l of LANGS) pages.push(((await text(await call(env, req(`/?lang=${l}`)))).replace(/name="t" value="[^"]*"/, 'name="t" value="T"')));

@@ -64,7 +64,7 @@ export function createApp(config, deps = {}) {
   const handle = deps.handle || defaultHandle;
   const db = deps.db || openD1(config.dbPath, { busyTimeoutMs: config.busyTimeoutMs });
   const assets = deps.assets || createAssets(PUBLIC_DIR);
-  const env = { ...config.appEnv, DB: db, ASSETS: assets };
+  const env = { ...config.appEnv, DB: db, ASSETS: assets, SELF_HOSTED: true }; // SELF_HOSTED: the privacy page names no Cloudflare and no Google
 
   // The hosts that may appear in the Host header: the ones named for the server, and the ones of the addresses the site is
   // configured with. Anything else is refused, so that a forged Host cannot make the e-mails carry somebody else's links.

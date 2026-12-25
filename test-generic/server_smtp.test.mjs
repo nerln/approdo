@@ -36,7 +36,9 @@ async function fakeSmtp(t, opts = {}) {
       }
       if (/^STARTTLS/i.test(l)) {
         send("220 go ahead");
-        if (opts.hangTls) return; // never starts the handshake
+        // Never starts the handshake, and stops reading lines: the random bytes of the client's hello can hold a line break, and an answer to
+        // that "line" would end the handshake at once (about one time in fifty).
+        if (opts.hangTls) { sock.removeAllListeners("data"); sock.resume(); return; }
         sock.removeAllListeners("data");
         const ts = new tls.TLSSocket(sock, { isServer: true, ...opts.starttls });
         ts.encrypted = true;

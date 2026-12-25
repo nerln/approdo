@@ -3,6 +3,7 @@ import { randomToken, b64url, hmacHex, scrubErr } from "./util.js";
 import { DEFAULT_TIMES, addDays, TIME_RE, SLOT_MINUTES, hhmmToMin } from "./slots.js";
 import { C, ADMIN_LANGS, normLang, declarationsFor } from "./config.js";
 import { parseStored, serialize, toView, configStudies } from "./studies.js";
+import { fillQuest, questHasCode, questIsLocal, randomCode } from "./quest.js";
 
 const q = (db, sql, ...a) => db.prepare(sql).bind(...a);
 const all = async (db, sql, ...a) => (await q(db, sql, ...a).all()).results;
@@ -86,11 +87,12 @@ export function parseActiveSet(raw) {
 }
 export async function getRegistry(db) {
   let rows = [];
-  try { rows = await all(db, "SELECT id, position, data, updated_at FROM studies ORDER BY position, id"); } catch { rows = []; }
+  try { rows = await all(db, "SELECT id, position, data, updated_at, EXISTS (SELECT 1 FROM bookings b WHERE b.study = studies.id AND b.qcode IS NOT NULL) AS coded FROM studies ORDER BY position, id"); } catch { rows = []; }
   const list = [];
   for (const r of rows) {
     const d = parseStored(r.data);
-    if (d) list.push(toView(r.id, r.position, d, r.updated_at, r.data));
+    // coded: bookings of this study carry a participant code, whatever its questionnaire address says now (src/quest.js, hasCodes)
+    if (d) list.push({ ...toView(r.id, r.position, d, r.updated_at, r.data), ...(r.coded ? { coded: true } : {}) });
   }
   const stored = await getSetting(db, "active_study");
   const set = parseActiveSet(await getSetting(db, "active_studies"));
@@ -365,6 +367,63 @@ export async function insertBooking(db, b) {
     throw e;
   }
 }
+// Moves a confirmed booking to another open slot, in one statement: it only happens if the booking is still where the researcher saw it,
+// the slot is still open and no other live booking of that day starts less than SLOT_MINUTES away. The reminder starts again.
+export async function moveBooking(db, b, date, time) {
+  try {
+    const r = await run(db,
+      `UPDATE bookings SET date = ?4, time = ?5, reminded = 0 WHERE id = ?1 AND date = ?2 AND time = ?3 AND status = 'confirmed'
+         AND EXISTS (SELECT 1 FROM days d JOIN day_slots s ON s.date = d.date WHERE d.date = ?4 AND s.time = ?5)
+         AND NOT EXISTS (SELECT 1 FROM bookings o WHERE o.id <> ?1 AND o.date = ?4 AND o.status <> 'cancelled'
+           AND abs(CAST(substr(o.time,1,2) AS INTEGER) * 60 + CAST(substr(o.time,4,2) AS INTEGER) - ?6) < ?7)`,
+      b.id, b.date, b.time, date, time, hhmmToMin(time), SLOT_MINUTES);
+    return changes(r) > 0;
+  } catch (e) {
+    if (/UNIQUE|constraint/.test(String(e && e.message))) return false; // another booking took the slot at the same moment
+    throw e;
+  }
+}
+// A request to hear about future studies that waits for the person to come expires with the slot: it follows the booking when it moves.
+export async function contactFollow(db, bookingId, untilIso) {
+  await run(db, "UPDATE contacts SET expires_at = ?2 WHERE booking_id = ?1 AND confirmed = 0", bookingId, untilIso);
+}
+// ---- the questionnaire of a study (src/quest.js) ----
+// The participant code of a booking, made the first time it is needed and the same ever after. A code is first claimed in quest_codes
+// (so it is never given twice in the study, not even after the booking is gone) and then written on the booking; when another request
+// wrote one first, that one counts and the claim is given back. "" when no free code was found: the caller then shows no link.
+export async function questCode(db, b, shape) {
+  if (b.qcode) return b.qcode;
+  for (let i = 0; i < 60; i++) {
+    const code = randomCode(shape);
+    if (!changes(await run(db, "INSERT OR IGNORE INTO quest_codes (study, code) VALUES (?1, ?2)", b.study, code))) continue;
+    if (changes(await run(db, "UPDATE bookings SET qcode = ?2 WHERE id = ?1 AND qcode IS NULL", b.id, code))) return code;
+    await run(db, "DELETE FROM quest_codes WHERE study = ?1 AND code = ?2", b.study, code);
+    const now = await first(db, "SELECT qcode FROM bookings WHERE id = ?1", b.id);
+    return (now && now.qcode) || "";
+  }
+  return "";
+}
+// In alphabetical order, which says nothing about who came first.
+export const questCodes = async (db, study) => (await all(db, "SELECT code FROM quest_codes WHERE study = ?1 ORDER BY code", study)).map((r) => r.code);
+// The questionnaire of a booking: { url, code, when, local }, or null when its study has none (or no code was free).
+export async function questOf(db, b, reg) {
+  const x = (reg || (await getRegistry(db))).studies.find((y) => y.id === b.study);
+  const q = x && x.quest;
+  if (!q) return null;
+  const code = questHasCode(q) ? await questCode(db, b, q.shape) : "";
+  if (questHasCode(q) && !code) return null;
+  return { url: fillQuest(q.url, code, normLang(b.lang)), code, when: q.when, local: questIsLocal(q) };
+}
+// The address the participant may see now, or "": never one of the lab's own computer, and not before its moment.
+export async function questForPerson(db, b, reg) {
+  if (!["confirmed", "attended"].includes(b.status)) return "";
+  const q = await questOf(db, b, reg);
+  return q && !q.local && (q.when === "booked" || b.status === "attended") ? q.url : "";
+}
+// The e-mail with the questionnaire of after the session goes out once: claimed before sending, given back when the sending fails.
+export const claimQuest = async (db, id) => changes(await run(db, "UPDATE bookings SET qsent = 1 WHERE id = ?1 AND qsent = 0", id)) > 0;
+export const releaseQuest = (db, id) => run(db, "UPDATE bookings SET qsent = 0 WHERE id = ?1", id);
+
 export const newToken = () => randomToken(24);
 
 // ---- codigo de reserva: 6 cifras derivadas del token con la clave de la app. No se guarda. ----
@@ -383,21 +442,27 @@ export async function liveBookingByEmail(db, key, nowIso) {
   if (b.status === "pending" && !(b.expires_at && b.expires_at >= nowIso)) return null;
   return b;
 }
+// The last cancelled booking of an address, for a person who asks about it with its code.
+export const cancelledByEmail = (db, key) => first(db, "SELECT * FROM bookings WHERE email_key = ?1 AND status = 'cancelled' ORDER BY created_at DESC, date DESC LIMIT 1", key);
 export const bookingByToken = (db, token) => first(db, "SELECT * FROM bookings WHERE token = ?1", token);
 export const bookingById = (db, id) => first(db, "SELECT * FROM bookings WHERE id = ?1", id);
 export const setStatus = async (db, id, status, fromStatuses) => {
   const marks = fromStatuses.map((_, i) => `?${i + 3}`).join(",");
   return changes(await run(db, `UPDATE bookings SET status = ?1, expires_at = NULL WHERE id = ?2 AND status IN (${marks})`, status, id, ...fromStatuses));
 };
+// Cancels and writes who did it: "lab" (from the dashboard) or "person" (with the link of the booking).
+export const cancelBooking = async (db, id, by) => changes(await run(db, "UPDATE bookings SET status = 'cancelled', expires_at = NULL, cancelled_by = ?2 WHERE id = ?1 AND status IN ('pending','confirmed')", id, by)) > 0;
 export const deleteBooking = (db, id) => run(db, "DELETE FROM bookings WHERE id = ?1", id);
 export const bookingsBetween = (db, from, to) =>
   all(db, "SELECT * FROM bookings WHERE date >= ?1 AND date <= ?2 ORDER BY date, time", from, to);
 export const confirmedOn = (db, date) =>
-  all(db, "SELECT * FROM bookings WHERE date = ?1 AND status = 'confirmed' AND reminded = 0 ORDER BY time", date);
+  all(db, "SELECT * FROM bookings WHERE date = ?1 AND status = 'confirmed' AND reminded = 0 AND email <> '' ORDER BY time", date);
 export const markReminded = (db, id) => run(db, "UPDATE bookings SET reminded = 1 WHERE id = ?1", id);
 
 // ---- recordatorios: reclamar antes de enviar --------------------------------
-export const claimReminder = async (db, id) => changes(await run(db, "UPDATE bookings SET reminded = 1 WHERE id = ?1 AND reminded = 0", id)) > 0;
+// Only while the booking is still the one that was read: the list is worked through one e-mail at a time, and in the meantime the researcher
+// can move a booking (its reminder would carry the old slot) or somebody can cancel it.
+export const claimReminder = async (db, b) => changes(await run(db, "UPDATE bookings SET reminded = 1 WHERE id = ?1 AND reminded = 0 AND status = 'confirmed' AND date = ?2 AND time = ?3", b.id, b.date, b.time)) > 0;
 export const releaseReminder = (db, id) => run(db, "UPDATE bookings SET reminded = 0 WHERE id = ?1", id);
 
 // ---- otras consultas -------------------------------------------------------

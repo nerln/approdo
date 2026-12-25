@@ -84,7 +84,7 @@ test("the application's own database layer gives the same results on the file as
   assert.deepEqual(a, b);
   assert.equal(a.claim1, true);
   assert.equal(a.claim2, false);
-  assert.equal(a.version, "3");
+  assert.equal(a.version, "4");
 });
 
 test("batch is atomic: a failing statement in the middle rolls back the ones before it, and nothing after it runs", async (t) => {
@@ -205,6 +205,6 @@ test("the data survives closing and reopening the file, and close() folds the WA
   t.after(() => second.close());
   assert.equal(await D.getSetting(second, "remember"), "me");
   assert.deepEqual(await D.openDays(second, "2026-11-01", "2026-11-30"), ["2026-11-18"]);
-  assert.equal(await D.getSetting(second, "schema_version"), "3");
+  assert.equal(await D.getSetting(second, "schema_version"), "4");
   assert.throws(() => first.raw.prepare("SELECT 1"), /closed|not open/i, "a closed database refuses work");
 });

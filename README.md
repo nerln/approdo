@@ -17,30 +17,37 @@ Sessions can last any length, with fixed start times that you choose (for exampl
 ## What it does
 
 - Participants book a day and a time on a public page, in Italian, English or Spanish, and confirm by e-mail (or at once, without e-mail).
-- The researcher opens days and times, marks attendance, cancels with a message and exports counts in a private dashboard.
-- Several studies, a consent sheet per study, an optional list of people who want to hear about future studies, optional reminders.
+- The researcher opens days and times, books for someone, moves or cancels a booking, marks attendance and exports counts in a private dashboard.
+- Several studies, each with its consent sheet, its online questionnaire and a poster with a QR code to print, an optional list of people who want to hear about future studies, optional reminders.
 - Everything specific to the lab lives in one file, `site.config.js`.
 - Free and open source. Two conditions: cite Approdo in what you publish, and the line "Made with Approdo by nerln" stays visible at the bottom of the public pages
   ([LICENSE](LICENSE)).
 - An anonymous usage count, on by default and switched off with one line (below).
 
-## New in 0.6.0
+## Try it in five minutes
 
-- **A month calendar for choosing the day.** The booking form shows one month at a time, with the days that have free slots marked and the number of free slots read aloud. Tapping a day shows its slots; a slot chosen on another day stays chosen, and its day carries a mark. Without JavaScript the form lists the days as before.
-- **A form that scrolls where it should.** The page now moves to the first step that is not complete every time a slot is chosen (also after an error), brings the button into view when the last box is ticked, never moves while someone types or moves through the slots with the arrow keys, and checks that it arrived. It works without the script too, only without the scrolling.
+On your own computer, with [Node.js](https://nodejs.org) 22 or newer. Nothing to install, no account, nothing goes online:
 
-Updating from 0.5.0 needs no step on the database. See [docs/aggiornare.md](docs/aggiornare.md) (in Italian).
+```
+git clone https://github.com/nerln/approdo
+cd approdo
+node scripts/preview.mjs --demo
+```
 
-## New in 0.5.0
+It prints the address of the booking page, the address of the dashboard and a password. The people and the bookings in it are
+invented, and the clock of the site is set in the middle of a working day, so you can mark who came, cancel, move, export and
+print. Everything is forgotten when you stop it with Ctrl+C. [More ways to try it](#try-it-locally-without-cloudflare).
 
-- **Open several days at once.** In the calendar, tick the days (or pick a day of the week) and open or close them with one button.
-- **A new overview.** The top of the Agenda shows four figures, what needs attention, today and tomorrow, and the progress of each open study.
-- **Several studies at the same time.** Each study has a yes / no "Accepts bookings" switch. With more than one open, the booking form starts with "Which study?".
-- **The language of the dashboard.** Settings has a box with Spanish, English and Italian. The choice applies to the dashboard, to the e-mails you receive and to the CSV files.
-- **A form that scrolls by itself.** On the public page the form moves to the next step when the person has completed the one before. It works without the script too, only without the scrolling.
-- **Self-hosting.** The site can run on your own server, with the data in one SQLite file and e-mail through an SMTP server ([docs/server.md](docs/server.md)).
+## New in 0.7.0
 
-Updating from 0.4.0 needs no step on the database. See [docs/aggiornare.md](docs/aggiornare.md) (in Italian).
+- **Book a slot for someone.** A person asks you face to face or by phone: open the day, press "Book for someone" on a free slot and type the name. The e-mail address is optional.
+- **Move a booking.** Press "Move" beside a booking and choose another free slot. The person gets an e-mail with the old slot and the new one.
+- **An online questionnaire for each study.** Write its address once; people who book get it when the booking is confirmed, or after the session. `{code}` in the address becomes a random participant code and `{lang}` the language. It works with [any tool that reads an address](docs/en/studi.md#the-online-questionnaire).
+- **A poster and cards to print,** with the texts of the study and the QR code of the booking page.
+- **Try it with invented bookings:** `node scripts/preview.mjs --demo`.
+- **The guides are in English too** ([docs/en/](docs/en/studi.md)).
+
+The database updates itself on the first visit. Earlier versions: [CHANGELOG.md](CHANGELOG.md). How to update: [docs/en/aggiornare.md](docs/en/aggiornare.md).
 
 ## What leaves your installation
 
@@ -59,7 +66,7 @@ logs or stores it, nor the IP address, nor the user agent, and its source is in 
 
 **To switch the count off**, write one line in `site.config.js` and deploy: `usageCount: false`. Nothing else changes. The dashboard
 (Settings) always says whether the count is on or off and when the last report was attempted. Details:
-[docs/privacy.md](docs/privacy.md).
+[docs/en/privacy.md](docs/en/privacy.md).
 
 ## In 4 steps
 
@@ -77,8 +84,9 @@ logs or stores it, nor the IP address, nor the user agent, and its source is in 
 2. **Make it yours.** In your *new* repository on GitHub open `site.config.js`, press the pencil and replace the sample values with
    yours: `brand` (the short name), `org` (group, university, department, e-mail signature), `responsible` (who is responsible
    for the data), `contactEmail` (a group address), `place` (where you receive participants, in every language), `sessionMinutes`,
-   `slotMinutes` and `defaultTimes` (length and start times) and `studyName` (what you call your study, for example "reading
-   study"). `baseUrl` is not needed: the site uses the address it is visited at. Then **Commit changes**.
+   `slotMinutes` and `defaultTimes` (length and start times), `timeZone` (the sample says `Europe/Rome`), `languages` and `adminLanguage` (the sample
+   has Italian and English pages and an Italian dashboard) and `studyName` (what you call your study, for example "reading
+   study"). When you take a language out of `languages`, take its texts out of `texts` too: the site stops and names the line if you forget. `baseUrl` is not needed: the site uses the address it is visited at. Then **Commit changes**.
    **As long as the sample values (Lab Esempio, Nome Cognome, studio@example.org, Via Esempio...) are still there, the site shows
    "This site is not configured yet" instead of the form and takes no bookings**: this is on purpose, so that nobody books a lab that
    does not exist. **How to see that the change worked:** wait a minute or two (Cloudflare publishes again on every commit), reload
@@ -92,7 +100,7 @@ logs or stores it, nor the IP address, nor the user agent, and its source is in 
    saved or it is shorter than 16 characters: in the Cloudflare dashboard open the project, Settings, Variables and Secrets, add (or
    replace) `ADMIN_PASSWORD` as a Secret with a sentence of at least 16 characters and save: it applies at once, without publishing
    again.
-4. **Optional:** confirmation e-mails and reminders ([docs/posta.md](docs/posta.md)) and the anti-bot check (below, "Turnstile").
+4. **Optional:** confirmation e-mails and reminders ([docs/en/posta.md](docs/en/posta.md)) and the anti-bot check (below, "Turnstile").
    Without e-mail the site works all the same: bookings are confirmed at once and no message is sent, and the public pages say so (they tell people to keep the link of the page and to ask in person, not to look for an e-mail). The "Set-up" list in the
    Settings of the dashboard tells you what is left to do.
 
@@ -211,9 +219,9 @@ two complete configurations ready to use as models (`fixture-lab.config.js` is a
 | `usageCount` | `true`: once a day the installation sends one anonymous report (random identifier, version, number of attended sessions) to the author of Approdo; see "What leaves your installation". `false`: nothing is ever sent | `true` |
 | `studyName` | What the study is called in e-mail subjects, in the calendar event title, in the invitation and in the default texts: one text, or one per language (`{ it: "studio sulla lettura", en: "reading study", es: "..." }`). It must read after "a" ("un/uno" in Italian) | "research study" and its Italian and Spanish equivalents |
 | `minAdminPasswordLength` | Minimum length of `ADMIN_PASSWORD`: a shorter password counts as not set (the dashboard stays closed and says why). Do not lower it on a real site | `16` |
-| `texts` | Replacements of the public texts per language: description of the study, requirements, privacy text. Which keys describe the study and need rewriting: [docs/testi.md](docs/testi.md). The format: [docs/configurazione.md](docs/configurazione.md) | `{}` |
+| `texts` | Replacements of the public texts per language: description of the study, requirements, privacy text. Which keys describe the study and need rewriting: [docs/en/testi.md](docs/en/testi.md). The format: [docs/en/configurazione.md](docs/en/configurazione.md) | `{}` |
 
-Details of every key, how to rewrite the texts and the most common errors: [docs/configurazione.md](docs/configurazione.md) (in Italian).
+Details of every key, how to rewrite the texts and the most common errors: [docs/en/configurazione.md](docs/en/configurazione.md).
 
 ### Example 1: 50-minute sessions, one start every 60 minutes
 
@@ -263,7 +271,7 @@ There are two palettes, chosen with the key `palette`:
 ![The landing page with the theatre palette: a deep red band holding the title and the photo](docs/img/landing-theatre.png)
 
 `node scripts/check-contrast.mjs` checks the contrast of both palettes in both themes, also with a colour of your own
-(`node scripts/check-contrast.mjs "#rrggbb"`). More in `docs/configurazione.md`.
+(`node scripts/check-contrast.mjs "#rrggbb"`). More in `docs/en/configurazione.md`.
 
 ## The dashboard, day by day
 
@@ -271,12 +279,12 @@ Open `https://<your-site>/admin` and type the password. The dashboard is in the 
 Spanish, English and Italian, and the choice (stored in the database, setting `admin_lang`) applies to the panel, to the e-mails you
 receive, to the headers and file names of the CSV downloads and to the labels of the printable consent sheet. It does not change what
 participants see, and it works whatever the public languages are (an English dashboard on a Spanish-only site is fine). Here the names are the
-Italian ones; the other dashboards have the same elements, see the table in the technical reference at the end.
+English ones; the other dashboards have the same elements, see the table in the technical reference at the end.
 
 The dashboard has **five sections**, chosen with the bar at the top (plain links, no script): **Agenda** (today and tomorrow, the
 calendar of the month, the chosen day, the next bookings and, if you set a target, the progress of the active study), **Studies**
 (texts, declarations and participant target of each study), **Contacts** (the list for future studies and the invitations), **Data**
-(the three downloads) and **Settings** (confirmation mode, default times, daily break, tools, set-up). "All on one page" (`/admin?s=all`) shows
+(the three downloads) and **Settings** (confirmation mode, default times, daily break, tools, set-up). "Everything on one page" (`/admin?s=all`) shows
 all of them one after the other. Every form goes back to the section it came from and the message appears there. In the calendar
 Saturday and Sunday have a class of their own: the Sunday number and the column heading are red in both themes, and the accessible
 label of every cell gives the day of the week.
@@ -300,23 +308,28 @@ label of every cell gives the day of the week.
 - **Available today.** If you are in the lab and want to receive someone today, type "from" and "to" (by default until
   `flexDefaultUntil`) and switch it on: the public can book today with `shortNoticeMinutes` minutes' notice (20 by default), in consecutive slots from the current time
   (on a 5-minute grid) up to the time you gave. While it is on, the public sees these times for today and not the normal ones.
-- **Daily break.** In Settings (the "Pausa" form): type "from" and "to" (a lunch hour, say) and save. No slot whose session overlaps
+- **Daily break.** In Settings (the "Break" form): type "from" and "to" (a lunch hour, say) and save. No slot whose session overlaps
   that interval is offered, on any day and in "Available today" too; bookings already made stay as they are. Remove it with the same form.
 - **Confirmation mode.** In Settings choose how bookings are confirmed: "By e-mail" (default, with the relay on: the person must
-  confirm with the button or the code within two hours, otherwise the place is released) or "At once" (the booking is valid
+  confirm with the button or the code within two hours, otherwise the place is released) or "Immediately" (the booking is valid
   immediately; the confirmation e-mail is still sent). Without a mail relay confirmation is always immediate.
 - **Today and tomorrow.** At the top you find who booked for today and tomorrow: time, name, status, address, a link to write to
   them and, with two or more people, "Write to all (Bcc)" (addresses in blind copy). The day panel also shows, under every booking,
   which e-mails were sent and which were not.
-- **Attendance.** After the slot starts, mark "Present" or "Absent". A person who did not come can be offered, once and by hand, the
+- **Attendance.** After the slot starts, mark "Attended" or "No-show". A person who did not come can be offered, once and by hand, the
   chance to pick another slot. A person who came cannot book the active study again with the same address.
 - **Cancelling.** From the dashboard you can cancel a booking with an optional message (500 characters) for the person; the dashboard
-  tells you whether the e-mail went out.
+  tells you whether the e-mail went out. When it did not (or the e-mails are off), the cancelled bookings of that day have a link that opens the message already written in your mail program.
+- **Booking for someone.** On a free slot of an open day, "Book for someone" takes a name and, if you have it, an e-mail address. You confirm that the
+  person meets the requirements and accepts the terms; the booking is confirmed at once. Without an address nothing is ever sent, and the dashboard reminds you to tell the person yourself. No minimum notice applies: a person at the door can be booked now.
+- **Moving a booking.** "Move" beside a confirmed booking lists the free slots. The person gets an e-mail with the old and the new slot, the calendar link and, if you wrote one, your message; the links they already had keep working.
+- **Online questionnaire.** In the form of the study, the address of a questionnaire (Sestante, LimeSurvey, Qualtrics or any other) and when people get it: when the booking is confirmed, or when you mark "Attended". With `{code}` in the address every person gets a random participant code, which you see beside the booking. An address of your own computer (`http://127.0.0.1`) stays in the dashboard. [How it works, and what it changes for privacy](docs/en/studi.md#the-online-questionnaire).
+- **Poster and cards.** Studies, "Poster and cards": an A4 poster and a sheet of eight cards to cut out, in each language, with the QR code of the booking page.
 - **Data and downloads.** The Data section has three separate blocks, and each says in words whether it contains personal data.
   *Summary without names or e-mail addresses*: one row per study and per week (booked, present, absent, cancelled, not marked) plus a
   total per study with the target; it adds the bookings of now and the weekly counts that the site keeps when it deletes old
-  bookings (the `riepilogo` CSV, with the study identifier). Someone who knows who came in a given week could still connect a count
-  to a person. *Bookings with names and e-mail addresses* (file `prenotazioni-con-dati-personali-<date>.csv`): alias, e-mail, study,
+  bookings (the `summary` CSV, with the study identifier). Someone who knows who came in a given week could still connect a count
+  to a person. *Bookings with names and e-mail addresses* (file `bookings-with-personal-data-<date>.csv`): alias, e-mail, study,
   date, time, status, language, reminder and whether the e-mail was confirmed. It contains personal data and is for your use as a researcher: the site deletes it
   `bookingRetentionDays` days after each slot, so export first, and delete the file from your computer when the study ends.
   *Contacts who accepted notices*: also personal data (e-mail).
@@ -332,8 +345,8 @@ label of every cell gives the day of the week.
   "what you will do" and requirements for each language, the declarations (epilepsy, vestibular disorders), a **participant
   target**, how the study appears in the public list (hidden, later, already done), a yes / no "Accepts bookings" switch for each study (several studies can be open at once, sharing one calendar; the booking form then asks "Which study?" first), "Save and accept bookings", "Archive this study"
   (never deleted) and "New study". A refused save, or one made while the study was changing, gives you back the same form with
-  what you had typed. How to do it, with the length limits: [docs/studi.md](docs/studi.md). If you have one study and do not want the
-  section, do not use it: nothing changes. The built-in texts of the site are rewritten as [docs/testi.md](docs/testi.md) explains.
+  what you had typed. How to do it, with the length limits: [docs/en/studi.md](docs/en/studi.md). If you have one study and do not want the
+  section, do not use it: nothing changes. The built-in texts of the site are rewritten as [docs/en/testi.md](docs/en/testi.md) explains.
 - **Informed consent sheet.** For every study and language you can fill in from the dashboard the content of the sheet that the person
   signs on paper before the session (title, description, procedure, risks, data, retention, controller, optional permissions) and
   open the page to print on A4 (`/admin/consent?study=<id>&lang=<language>`, which the button of the editor opens for you), black on white and without script: you use the Print command of the browser. An
@@ -342,10 +355,10 @@ label of every cell gives the day of the week.
   what the public page says and warns if the sheet does not name epilepsy when the form asks about it. On the sheet the block of the
   person (name in capitals, date, signature) comes before the researcher's (a switch puts the researcher's block first), at
   the bottom there is a line with the name of the study and the date of the last change, and the strip on screen counts the square
-  brackets that are left. Details: [docs/consenso.md](docs/consenso.md).
+  brackets that are left. Details: [docs/en/consenso.md](docs/en/consenso.md).
 - **Progress.** If an open study has a target, at the top of the Agenda you see "N of M participants", a bar, how many are still
-  booked for the coming days and how many are missing. Bookings marked "Present" count as done, including those that the site has
-  already deleted (it keeps only weekly counts: see [docs/privacy.md](docs/privacy.md)). For participants you ran without the booking page
+  booked for the coming days and how many are missing. Bookings marked "Attended" count as done, including those that the site has
+  already deleted (it keeps only weekly counts: see [docs/en/privacy.md](docs/en/privacy.md)). For participants you ran without the booking page
   you set "Participants done outside the website" (in the study form or in a small form under the progress); it is added to the done count.
 - **Tools.** "Send a test e-mail" (to `ADMIN_EMAIL` if it is set, otherwise to `contactEmail`), "Send tomorrow's reminders" (useful to try), and the "Set-up" list that says
   whether password, relay, automatic reminders and the anti-bot check are in order.
@@ -383,7 +396,7 @@ in their browser.
 ## Privacy and obligations
 
 - **The privacy text on the site is a starting point.** It is written in general terms. Every institution must have it checked by
-  its own data protection officer (DPO) and adapt it (`texts` in `site.config.js`, see [docs/testi.md](docs/testi.md)) before
+  its own data protection officer (DPO) and adapt it (`texts` in `site.config.js`, see [docs/en/testi.md](docs/en/testi.md)) before
   announcing the site; when that is done, write `privacyReviewed: true`. The same goes for the terms of participation and for the
   declarations on the form (by default, no epilepsy and no vestibular disorders; you switch
   them off with `declarations`).
@@ -393,20 +406,20 @@ in their browser.
   participant data, which lives in the database. Everything you write in `site.config.js` does become public, including
   `contactEmail` and `responsible`: use a group address (not a personal one) and write a name only if the person agrees.
 - **What is kept.** For every booking: name or alias, e-mail, day and time, status, language and the dates of creation and
-  confirmation. No IP address and no participant code: booking data is not linked to study data. A fingerprint of the network
+  confirmation. No IP address, and no participant code either, so booking data is not linked to study data, unless the questionnaire address of a study contains `{code}`: then the code is kept with the booking and deleted with it, the e-mails with the personal link stay in your sent mail until you delete them, the answers are pseudonymous and not anonymous in the meantime, and the privacy page says so by itself. A fingerprint of the network
   address, with a daily salt, is kept for one hour (request limit). The list for future studies keeps only e-mail and language.
 - **For how long.** Bookings are deleted `bookingRetentionDays` days after the slot (cancelled ones too: cancelling does not delete
   sooner). Unconfirmed ones are deleted after 2 hours. The log of sent e-mails (without text) after 60 days. Contacts for future
   studies after `contactMonths` months or when the person leaves the list. Before bookings are deleted the site counts them per week
   in the `tallies` table (study, week, status: no names, no e-mail addresses), and those counts stay.
-- **Deleting the data of a person who asks.** Before the automatic term, it is done by hand: [docs/privacy.md](docs/privacy.md) has
+- **Deleting the data of a person who asks.** Before the automatic term, it is done by hand: [docs/en/privacy.md](docs/en/privacy.md) has
   the commands and the precautions.
-- **The anonymous usage count.** Once a day the installation reports a random identifier, the version and the number of attended sessions to the author of Approdo; nothing about the site, the lab or the participants. It is on by default and `usageCount: false` switches it off. See "What leaves your installation" above and [docs/privacy.md](docs/privacy.md).
+- **The anonymous usage count.** Once a day the installation reports a random identifier, the version and the number of attended sessions to the author of Approdo; nothing about the site, the lab or the participants. It is on by default and `usageCount: false` switches it off. See "What leaves your installation" above and [docs/en/privacy.md](docs/en/privacy.md).
 - **Who processes the data.** Cloudflare (site and database; in the European Union only if the database was created with the EU
   jurisdiction, see above) and Google (sending e-mails, only if the relay is on). This has to be stated in the privacy text and
   assessed by the DPO.
 
-More details in [docs/privacy.md](docs/privacy.md).
+More details in [docs/en/privacy.md](docs/en/privacy.md).
 
 ## If something is wrong
 
@@ -415,7 +428,7 @@ domain to `noLinkDomains` (for example `["example.edu"]`) and publish again: peo
 without links, with a six-digit code to type in the "Manage my booking" page. If e-mail reaches nobody, look in the spam folder
 first, then in the day panel at the "E-mail:" line under the booking, which says what went out and the relay error. `bad signature`
 means that the relay key in Apps Script and `MAIL_RELAY_KEY` on Cloudflare differ; `quota`, that the daily limit is used up. Other
-cases in [docs/posta.md](docs/posta.md).
+cases in [docs/en/posta.md](docs/en/posta.md).
 
 **The daily e-mail limit.** A normal Gmail account sends about 100 e-mails a day (Google Workspace accounts more, by Google's
 rules). The site stops before that: with 80 e-mails in 24 hours it accepts no new bookings until the number goes down, and from 50
@@ -442,8 +455,9 @@ node scripts/preview.mjs
 At start-up it prints, in English, the address (`http://localhost:8799`), the address of the dashboard (`/admin`) and the password to
 enter it (a new random one at every start, valid only for that preview). The database is in memory (it is emptied at every start),
 no e-mail is sent and nothing online is touched; six weekdays are already open with the times of `site.config.js`. Stop it with
-Ctrl+C. With another port: `node scripts/preview.mjs 8801`. With a fixed clock, to try attendance, the purge and the summary without
-waiting: `node scripts/preview.mjs --now 2026-11-16T10:00:00+01:00` (an ISO instant with its time zone).
+Ctrl+C. With another port: `node scripts/preview.mjs 8801`. With invented bookings, some of them already due: `node scripts/preview.mjs --demo`
+(it also shows the booking form while `site.config.js` still holds the sample values). To start the clock at another moment and let it run from there:
+`node scripts/preview.mjs --now 2026-11-16T10:00:00+01:00` (an ISO instant with its time zone).
 
 To try it instead on the real Cloudflare engine (local D1 database; no login and no network needed), in this checked sequence:
 
@@ -484,7 +498,7 @@ setting is in `server/env.example`.
 ## Updating, GitHub and tearing down
 
 To update the site to a new version of the template (the database updates itself on the first visit) see
-[docs/aggiornare.md](docs/aggiornare.md). If you want every change pushed to GitHub to publish the site by itself, after the tests,
+[docs/en/aggiornare.md](docs/en/aggiornare.md). If you want every change pushed to GitHub to publish the site by itself, after the tests,
 there is an optional flow in `.github/workflows/deploy.yml` (instructions in the file). To switch everything off: `AGENTS.md`,
 section "Tearing down".
 
@@ -501,15 +515,16 @@ section "Tearing down".
 | `scripts/check-contrast.mjs` | Contrast check of both palettes in both themes |
 | `wrangler.jsonc` | Configuration of the Cloudflare Worker: name, D1 database, static files. With the button Cloudflare creates the database; the script writes the `database_id` here |
 | `package.json` | Commands (`npm run deploy`, which is only `wrangler deploy`, `npm run dev`, `npm run build:schema`, the tests) and the descriptions of the fields the button asks for |
+| `CHANGELOG.md` | What changed in each version |
 | `PUBLISHING.md`, `scripts/set-owner.mjs` | For whoever publishes a copy of the repository: puts your GitHub account in the repository address, in place of the placeholder or of the account of whoever published the copy you forked |
 | `LICENSE`, `CREDITS.md`, `SECURITY.md`, `CITATION.cff` | Licence of the code (Attribution Assurance License: BSD terms plus a visible credit), separate licence of the photo, security and known limits, how to cite Approdo |
 | `apps-script/Code.gs` | The mail relay for Google Apps Script |
 | `server/` | The self-hosted variant: Node server, SQLite adapter, SMTP client, backup and import tools, Docker and systemd files, `env.example` ([docs/server.md](docs/server.md)) |
 | `schema.sql`, `src/schema.js`, `src/migrate.js` | Database tables: `schema.sql` is the only source, `src/schema.js` is its generated copy (`npm run build:schema`) and `src/migrate.js` creates and upgrades them by itself on the first request |
-| `src/`, `public/` | The code of the site (not edited to configure it). `src/usage.js` is the anonymous usage count |
+| `src/`, `public/` | The code of the site (not edited to configure it). `src/usage.js` is the anonymous usage count, `src/quest.js` the questionnaire of a study, `src/print.js` and `src/qr.js` the poster and the cards |
 | `stats-collector/` | The source of the small Worker that receives the usage reports and publishes the totals. It is not deployed with your site: you do not need it |
 | `test/`, `test-generic/` | The tests |
-| `docs/` | Guides (in Italian): configuration, study texts, studies from the dashboard ([docs/studi.md](docs/studi.md)), consent sheet ([docs/consenso.md](docs/consenso.md)), mail, privacy, updates. `docs/img/` holds the images of this file |
+| `docs/en/` | Guides (in Italian in `docs/`): configuration, study texts, studies from the dashboard ([docs/en/studi.md](docs/en/studi.md)), consent sheet ([docs/en/consenso.md](docs/en/consenso.md)), mail, privacy, updates. `docs/img/` holds the images of this file |
 
 ## Technical reference
 
@@ -523,7 +538,7 @@ For developers or for the AI agent. The behaviour described here is that of the 
 - **E-mail.** An e-mail about a booking goes through `sendLogged` (`src/mail.js`), which sends and writes a row in `mail_log` (kinds
   `confirm_request`, `confirmed`, `reminder`, `cancelled`, `noshow`, `admin`, `test`; rows deleted after 60 days). Reading and
   writing the log tolerate a missing table. If the relay fails during booking in the "By e-mail" mode, the booking is deleted and the last error stays in
-  `settings.mail_fail_last`, shown in the "Set-up" list. In the "At once" mode the booking stays confirmed and only the error is recorded. The relay signs the body with HMAC-SHA256 (the signature travels in the
+  `settings.mail_fail_last`, shown in the "Set-up" list. In the "Immediately" mode the booking stays confirmed and only the error is recorded. The relay signs the body with HMAC-SHA256 (the signature travels in the
   `?sig=` parameter); the `REPLY_TO` property of the script gives the address that receives replies; when the quota is used up the
   relay answers `{ok:false, error:'quota'}`.
 - **Reminders.** The site has no cron of its own: the relay in Apps Script calls `POST /cron/remind` once a day (signed with the same
@@ -540,7 +555,7 @@ For developers or for the AI agent. The behaviour described here is that of the 
   declarations, public state and only the texts that differ from the built-in ones; empty until you save a study) and `tallies`;
   version 3 turns `tallies` into counts **per ISO week** (study, Monday, status: no names, no e-mail addresses, never deleted; the
   per-day counts that already existed are summed into the Monday of their week). How to change the schema in future:
-  [docs/aggiornare.md](docs/aggiornare.md).
+  [docs/en/aggiornare.md](docs/en/aggiornare.md).
 - **Dashboard labels.** With the Spanish dashboard the sections are called "Hoy y mañana" (Italian: "Oggi e domani"),
   "Próximas reservas" ("Prossime prenotazioni"), "Ajustes" ("Impostazioni"), "Puesta en marcha" ("Messa in funzione"), "Invitar"
   ("Invita"), "Disponible hoy" ("Disponibile oggi"), "Asistió" / "No vino" ("Presente" / "Assente"). The sections: "Agenda",

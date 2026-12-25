@@ -316,6 +316,18 @@ const es = (({ org, kicker, h, unitP }) => ({
   privacyTitle: "Política de privacidad",
   privacyDesc: `Información sobre el tratamiento de datos del sistema de reservas del ${SN.es} (${org.group}).`,
   // Frases de la política que cambian cuando las reservas se confirman al momento: [frase por correo, frase al momento].
+  manageCancelled: "Esta reserva está cancelada: el turno ya no es tuyo. Puedes elegir otro en la página de inicio.",
+  printScan: "Escanea el código o entra en", printMinutes: (n) => `${n} minutos`,
+  questBefore: "Antes de venir, responde al cuestionario del estudio.", questAfter: "Falta una cosa: el cuestionario del estudio, que puedes responder en línea.", questBtn: "Abrir el cuestionario",
+  // for the self-hosted server (server/): neither Cloudflare nor Google is there
+  privacySelfHosted: [
+    ["<li>Cloudflare: alojamiento de la web y base de datos.</li>", "<li>La web y su base de datos están en un servidor gestionado por el laboratorio o por su institución.</li>"],
+    ["<li>Google: envío de los correos desde la cuenta de Gmail del estudio, cuando está activado.</li>", "<li>Los correos salen del servidor de correo que ha elegido el laboratorio, cuando están activados.</li>"],
+  ],
+  privacyQuest: ["<p>Los datos de la reserva no se vinculan nunca con los datos del estudio ni con los códigos de participante.</p>",
+    `<p>El cuestionario en línea del estudio lleva un código de participante al azar, sin tu nombre. Ese código también está en tu reserva, así que el equipo de investigación puede saber qué respuestas son tuyas: tus respuestas son seudónimas, no anónimas. El código se borra con la reserva, como máximo ${RET.es} después de la fecha del turno.{mail} De los códigos ya usados queda solo la lista, sin nombres ni correos.</p>`,
+    " Los correos que llevan tu enlace personal quedan, con tu dirección, en la cuenta desde la que se envían hasta que termina el estudio, y entonces se borran."],
+  privacyTurnstile: "<li>Cloudflare Turnstile: comprobación contra robots, cuando está activada.</li>\n",
   privacyInstant: [
     ["<li>Con qué base: tu consentimiento, el de la casilla opcional. Cuenta desde que confirmas la reserva; si no la confirmas, tu correo se borra a las 3 horas y no cuenta como consentimiento.</li>",
      "<li>Con qué base: tu consentimiento, el de la casilla opcional. Cuenta desde que confirmas tu correo, con el botón o el código del mensaje que te enviamos, o desde el día en que vienes a tu turno, lo que ocurra primero. Si no haces ninguna de las dos cosas, tu correo no entra en la lista.</li>"],
@@ -367,7 +379,7 @@ const es = (({ org, kicker, h, unitP }) => ({
 <h2>Relación con los datos del estudio</h2>
 <p>Los datos de la reserva no se vinculan nunca con los datos del estudio ni con los códigos de participante.</p>
 <h2>Datos del estudio</h2>
-<p>Antes de empezar firmas en papel un consentimiento informado y te llevas una copia. Las respuestas a los cuestionarios y las notas del investigador se guardan con un código de participante, nunca con tu nombre. Solo los usa el grupo ${h.group} (${h.university}). Pueden publicarse como conjunto de datos anonimizado. Se conservan cinco años desde el final del estudio y después se borran. Las fotos o los vídeos solo se hacen si lo aceptas en el consentimiento.</p>
+<p>Antes de empezar firmas en papel un consentimiento informado y te llevas una copia. Las respuestas a los cuestionarios y las notas del investigador se guardan con un código de participante, nunca con tu nombre. El consentimiento dice quién los usa, cuánto tiempo se conservan y si se publican anonimizados. Las fotos o los vídeos solo se hacen si lo aceptas en el consentimiento.</p>
 <h2>Tus derechos</h2>
 <p>Para ver, corregir o borrar los datos de tu reserva, responde al correo de confirmación o pregúntanos en persona (${h.roomEs}). Para cancelar tu reserva tienes dos caminos: el enlace de cancelación del correo de confirmación, o «Gestionar mi reserva» en la página de inicio, con tu correo y el código de reserva de 6 cifras que también va en el correo. Cancelar no borra los datos: tus datos de reserva se borran como máximo ${RET.es} después de la fecha del turno; si quieres que se borren antes, escríbenos respondiendo al correo. Para darte de baja de los avisos de futuros estudios, usa la <a href="{baja}">página de baja</a>: basta con escribir tu correo. Para los datos del estudio, escribe al contacto de tu copia del consentimiento, con tu código de participante.</p>
 <p><a href="{home}">Volver al inicio</a></p>`,
@@ -606,6 +618,18 @@ const en = (({ org, kicker, h, unitP }) => ({
   },
   privacyTitle: "Privacy policy",
   privacyDesc: `Information on how the booking system of the ${SN.en} (${org.group}) processes personal data.`,
+  manageCancelled: "This booking has been cancelled: the slot is no longer yours. You can choose another one on the home page.",
+  printScan: "Scan the code or go to", printMinutes: (n) => `${n} minutes`,
+  questBefore: "Before you come, please answer the questionnaire of the study.", questAfter: "One thing is left: the questionnaire of the study, which you can answer online.", questBtn: "Open the questionnaire",
+  // for the self-hosted server (server/): neither Cloudflare nor Google is there
+  privacySelfHosted: [
+    ["<li>Cloudflare: hosting of the website and database.</li>", "<li>The website and its database are on a server run by the lab or its institution.</li>"],
+    ["<li>Google: sending of the emails from the study's Gmail account, when enabled.</li>", "<li>The emails leave from the mail server chosen by the lab, when enabled.</li>"],
+  ],
+  privacyQuest: ["<p>Booking data is never linked to the study data or to participant codes.</p>",
+    `<p>The online questionnaire of the study carries a random participant code, without your name. That code is also in your booking, so the research team can tell which answers are yours: your answers are pseudonymous, not anonymous. The code is deleted with the booking, at most ${RET.en} after the date of the slot.{mail} Of the codes already used only the list is left, without names or email addresses.</p>`,
+    " The emails that carry your personal link stay, with your address, in the mail account they are sent from until the study ends, and are then deleted."],
+  privacyTurnstile: "<li>Cloudflare Turnstile: bot check, when enabled.</li>\n",
   privacyInstant: [
     ["<li>On what basis: your consent, given with the optional box. It counts from when you confirm the booking; if you do not confirm it, your email address is deleted after 3 hours and does not count as consent.</li>",
      "<li>On what basis: your consent, given with the optional box. It counts from when you confirm your email, with the button or the code in the message we send you, or from the day you come to your slot, whichever happens first. If you do neither, your email address is not added to the list.</li>"],
@@ -657,7 +681,7 @@ const en = (({ org, kicker, h, unitP }) => ({
 <h2>Link with the study data</h2>
 <p>Booking data is never linked to the study data or to participant codes.</p>
 <h2>Study data</h2>
-<p>Before starting you sign an informed consent form on paper and keep a copy. Your answers to the questionnaires and the researcher's notes are stored under a participant code, never with your name. Only the ${h.group} group (${h.university}) uses them. They may be published as an anonymised dataset. They are kept for five years after the end of the study and then deleted. Photos or videos are taken only if you agree in the consent form.</p>
+<p>Before starting you sign an informed consent form on paper and keep a copy. Your answers to the questionnaires and the researcher's notes are stored under a participant code, never with your name. The consent form says who uses them, how long they are kept and whether they are published in anonymised form. Photos or videos are taken only if you agree in the consent form.</p>
 <h2>Your rights</h2>
 <p>To see, correct or delete your booking data, reply to the confirmation email or ask us in person (${h.roomEn}). To cancel your booking there are two ways: the cancellation link in the confirmation email, or “Manage my booking” on the home page, with your email address and the 6-digit booking code that is also in the email. Cancelling does not delete the data: your booking data is deleted at most ${RET.en} after the date of the slot; if you want it deleted sooner, reply to the email. To unsubscribe from notices about future studies, use the <a href="{baja}">unsubscribe page</a>: you only need to enter your email address. For the study data, write to the contact on your copy of the consent form, with your participant code.</p>
 <p><a href="{home}">Back to the start</a></p>`,
@@ -896,6 +920,18 @@ const it = (({ org, kicker, h, unitP }) => ({
   },
   privacyTitle: "Informativa sulla privacy",
   privacyDesc: `Informazioni sul trattamento dei dati del sistema di prenotazione (${SN.it}, ${org.group}).`,
+  manageCancelled: "Questa prenotazione è stata annullata: il turno non è più tuo. Puoi sceglierne un altro nella pagina iniziale.",
+  printScan: "Inquadra il codice o vai su", printMinutes: (n) => `${n} minuti`,
+  questBefore: "Prima di venire, rispondi al questionario dello studio.", questAfter: "Manca una cosa: il questionario dello studio, a cui puoi rispondere online.", questBtn: "Apri il questionario",
+  // for the self-hosted server (server/): neither Cloudflare nor Google is there
+  privacySelfHosted: [
+    ["<li>Cloudflare: hosting del sito web e database.</li>", "<li>Il sito e il suo database si trovano su un server gestito dal laboratorio o dalla sua istituzione.</li>"],
+    ["<li>Google: invio delle e-mail dall'account Gmail dello studio, quando è attivato.</li>", "<li>Le e-mail partono dal server di posta scelto dal laboratorio, quando sono attivate.</li>"],
+  ],
+  privacyQuest: ["<p>I dati della prenotazione non vengono mai collegati ai dati dello studio né ai codici dei partecipanti.</p>",
+    `<p>Il questionario online dello studio porta un codice partecipante casuale, senza il tuo nome. Quel codice sta anche nella tua prenotazione, quindi il gruppo di ricerca può sapere quali risposte sono tue: le tue risposte sono pseudonime, non anonime. Il codice viene cancellato con la prenotazione, al più tardi ${RET.it} dopo la data del turno.{mail} Dei codici già usati resta solo l'elenco, senza nomi né e-mail.</p>`,
+    " Le e-mail con il tuo link personale restano, con il tuo indirizzo, nell'account da cui vengono inviate fino alla fine dello studio, e poi vengono cancellate."],
+  privacyTurnstile: "<li>Cloudflare Turnstile: controllo anti-robot, quando è attivato.</li>\n",
   privacyInstant: [
     ["<li>Base giuridica: il tuo consenso, quello della casella facoltativa. Vale da quando confermi la prenotazione; se non la confermi, la tua e-mail viene cancellata dopo 3 ore e non conta come consenso.</li>",
      "<li>Base giuridica: il tuo consenso, quello della casella facoltativa. Vale da quando confermi la tua e-mail, con il pulsante o il codice del messaggio che ti inviamo, oppure dal giorno in cui vieni al tuo turno, a seconda di quale delle due cose avviene prima. Se non fai né l'una né l'altra, la tua e-mail non entra nella lista.</li>"],
@@ -947,7 +983,7 @@ const it = (({ org, kicker, h, unitP }) => ({
 <h2>Collegamento con i dati dello studio</h2>
 <p>I dati della prenotazione non vengono mai collegati ai dati dello studio né ai codici dei partecipanti.</p>
 <h2>Dati dello studio</h2>
-<p>Prima di iniziare firmi su carta un consenso informato e ne conservi una copia. Le risposte ai questionari e le note del ricercatore vengono conservate con un codice del partecipante, mai con il tuo nome. Sono usate solo dal gruppo ${h.group} (${h.university}). Possono essere pubblicate come insieme di dati anonimizzato. Vengono conservate per cinque anni dalla fine dello studio e poi cancellate. Le foto o i video si fanno solo se li accetti nel consenso.</p>
+<p>Prima di iniziare firmi su carta un consenso informato e ne conservi una copia. Le risposte ai questionari e le note del ricercatore vengono conservate con un codice del partecipante, mai con il tuo nome. Il consenso dice chi le usa, per quanto tempo vengono conservate e se vengono pubblicate in forma anonima. Le foto o i video si fanno solo se li accetti nel consenso.</p>
 <h2>I tuoi diritti</h2>
 <p>Per vedere, correggere o cancellare i dati della tua prenotazione, rispondi all'e-mail di conferma oppure chiedicelo di persona (${h.roomIt}). Per annullare la prenotazione hai due strade: il link di annullamento dell'e-mail di conferma, oppure «Gestisci la mia prenotazione» nella pagina iniziale, con la tua e-mail e il codice di prenotazione di 6 cifre che si trova anche nell'e-mail. Annullare non cancella i dati: i dati della tua prenotazione vengono cancellati al più tardi ${RET.it} dopo la data del turno; se vuoi che vengano cancellati prima, scrivici rispondendo all'e-mail. Per cancellarti dagli avvisi sui prossimi studi, usa la <a href="{baja}">pagina di cancellazione</a>: basta scrivere la tua e-mail. Per i dati dello studio, scrivi al contatto indicato nella tua copia del consenso, con il tuo codice del partecipante.</p>
 <p><a href="{home}">Torna all'inizio</a></p>`,

@@ -7,7 +7,7 @@
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, mkdirSync, copyFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join, resolve, dirname } from "node:path";
+import { join, resolve, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -29,7 +29,7 @@ let status = 1;
 try {
   // README.md, AGENTS.md, docs/, scripts/, apps-script/, server/ (the self-hosted server), stats-collector/ (the source of the usage collector; its own tests are not run here),
   // the licence files and the deployment files are copied too: some tests read or scan them.
-  for (const p of ["src", "test", "test-generic", "public", "schema.sql", "config", "scripts", "docs", "package.json", "package-lock.json", "README.md", "AGENTS.md", "apps-script", "wrangler.jsonc", "setup.sh", ".dev.vars.example", ".gitignore", ".github", "LICENSE", "CITATION.cff", "SECURITY.md", "CREDITS.md", "README.it.md", "PUBLISHING.md", "stats-collector", "server", ".dockerignore"]) {
+  for (const p of ["src", "test", "test-generic", "public", "schema.sql", "config", "scripts", "docs", "package.json", "package-lock.json", "README.md", "CHANGELOG.md", "AGENTS.md", "apps-script", "wrangler.jsonc", "setup.sh", ".dev.vars.example", ".gitignore", ".github", "LICENSE", "CITATION.cff", "SECURITY.md", "CREDITS.md", "README.it.md", "PUBLISHING.md", "stats-collector", "server", ".dockerignore"]) {
     if (existsSync(join(root, p))) cpSync(join(root, p), join(dir, p), { recursive: true });
   }
   mkdirSync(dir, { recursive: true });
@@ -38,7 +38,7 @@ try {
   if (!files.length) { console.error(`No *.test.mjs files in ${suite}/`); process.exit(2); }
   const label = `${suite} against ${config.startsWith(root) ? config.slice(root.length + 1) : config}`;
   console.log(`Running ${label} (${files.length} files) in ${dir}`);
-  const r = spawnSync(process.execPath, ["--no-warnings", "--test", "--test-reporter=spec", ...files], { cwd: dir, env: { ...process.env, APPRODO_REPO: root }, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  const r = spawnSync(process.execPath, ["--no-warnings", "--test", "--test-reporter=spec", ...files], { cwd: dir, env: { ...process.env, APPRODO_REPO: root, APPRODO_OWN_CONFIG: config.startsWith(join(root, "config") + sep) ? "" : "1" }, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   const out = (r.stdout || "") + (r.stderr || "");
   status = r.status ?? 1;
   if (verbose || status !== 0) process.stdout.write(out);

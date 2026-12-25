@@ -326,7 +326,7 @@ test("no tracked file contains something that looks like a real credential, a pe
     const variant = /^config\/test-variants\/[^/]+\.config\.js$/.test(f);
     for (const m of t.matchAll(EMAIL)) {
       if (f === "site.config.js" && labAddresses.has(m[0].toLowerCase())) continue;
-      if (/^n?\.?ome@gmail\.com$/i.test(m[0]) && f === "docs/privacy.md") continue;
+      if (/^n?\.?ome@gmail\.com$/i.test(m[0]) && /^docs\/(en\/)?privacy\.md$/.test(f)) continue;
       if (variant && /@([a-z0-9-]+\.)*ateneo-prova\.it$/i.test(m[0])) continue;
       if (!/@(([a-z0-9-]+\.)*example\.(org|net|com|edu)|unidemo(a)?\.es|users\.noreply\.github\.com|[a-z.]*\.(invalid|example))$/i.test(m[0])) bad.push(`${f}: ${m[0]}`);
     }

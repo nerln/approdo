@@ -148,6 +148,36 @@ mantiene i nomi originali `reservas` e `contactos`).
 
 Nel pannello, "Esporta CSV" delle Impostazioni dice che contiene nomi ed e-mail delle prenotazioni.
 
+## Il questionario online
+
+Approdo non fa questionari. Ogni studio può però avere **l'indirizzo** di un questionario fatto con un altro strumento (Sestante, LimeSurvey,
+Qualtrics, Google Moduli...), e il sito lo dà a chi prenota al momento giusto. Sta nel modulo dello studio, «Questionario online»:
+
+- **Indirizzo.** Comincia con `https://`. Può contenere due segnaposto, tutti e due facoltativi, dopo il nome del sito:
+  `{code}` diventa un codice partecipante e `{lang}` la lingua della prenotazione (`es`, `en`, `it`). Esempi:
+  `https://example.org/survey?code={code}&lang={lang}`, oppure, per una pagina di Sestante, `https://example.org/pagina.html#code={code}&lang={lang}`
+  (quello che sta dopo `#` non arriva ai registri di chi ospita la pagina).
+- **Quando.** *Alla conferma*: il link è nella pagina della prenotazione, nell'e-mail di conferma e nel promemoria. *Dopo la sessione*: parte
+  un'e-mail la prima volta che segni «Presente», una sola volta, e il link compare nella pagina della prenotazione.
+- **Forma del codice.** Una lettera e tre cifre (`K482`) o due lettere e quattro cifre (`QT4821`), consigliata per chi risponde da casa. I codici sono
+  casuali e non si ripetono mai nello stesso studio, nemmeno dopo che le prenotazioni sono state cancellate.
+- **Un indirizzo di questo computer** (`http://127.0.0.1:...` o `http://localhost:...`) resta nel pannello del giorno, da aprire in
+  laboratorio: non compare mai nelle pagine pubbliche e non parte mai per e-mail.
+- **Gli indirizzi senza link** (`noLinkDomains`) ricevono, alla conferma, la frase che il questionario si trova in «Gestisci la mia prenotazione»; dopo la
+  sessione il link non parte e il pannello te lo dice.
+
+Nel pannello del giorno, sotto la prenotazione, ci sono il link e il codice: è lo stesso codice da usare per gli altri dati della sessione. Nel modulo dello
+studio c'è l'elenco dei codici già assegnati, uno per riga e senza nomi, da copiare nello strumento dei questionari perché accetti solo quelli.
+
+**Che cosa cambia per la privacy.** Senza `{code}` tutti ricevono lo stesso indirizzo e niente collega una prenotazione alle risposte. Con
+`{code}` il codice sta nella prenotazione, e tu puoi sapere di chi sono le risposte: sono **pseudonime, non anonime**. Il codice si cancella con la
+prenotazione, `bookingRetentionDays` giorni dopo il turno, e resta solo l'elenco dei codici usati. **Le e-mail però restano**: la conferma, il promemoria e
+l'e-mail di dopo la sessione portano il link personale all'indirizzo della persona, e una copia sta nella posta inviata dell'account dello studio finché non
+la cancelli tu. L'informativa di serie dice tutte e due le cose da sola; se hai scritto la tua, il paragrafo si aggiunge in fondo. Lo dice anche il foglio di
+consenso di serie; se la parte sulla conservazione l'hai scritta tu e non dice che le risposte sono pseudonime, l'editor del foglio ti avvisa. Se togli `{code}`
+dall'indirizzo, questi testi restano finché esistono prenotazioni con un codice. Il CSV delle prenotazioni non contiene il codice, perché quel file resta sul
+tuo computer anche dopo la cancellazione.
+
 ## Il foglio di consenso informato
 
 Ogni studio ha anche un editor del **foglio di consenso informato** da stampare e firmare su carta, per lingua: vedi [consenso.md](consenso.md).
@@ -161,5 +191,5 @@ Ogni studio ha anche un editor del **foglio di consenso informato** da stampare 
 - L'informativa di serie contiene una frase sui conteggi per settimana; se la tua istituzione ha un testo suo, aggiungila (vedi [privacy.md](privacy.md)).
 - Le settimane del pannello (agenda): il pulsante "Abrir/Apri lunedì a venerdì di questa settimana" dice le date; di sabato e di domenica "questa
   settimana" è quella che inizia lunedì. Il menu "Settimane da aprire" dice che si tratta di settimane (1, 2, 4 o 8).
-- Con `node scripts/preview.mjs --now <istante ISO con fuso>` (per esempio `--now 2026-11-16T10:00:00+01:00`) l'anteprima gira con un orologio fisso: si possono
+- Con `node scripts/preview.mjs --now <istante ISO con fuso>` (per esempio `--now 2026-11-16T10:00:00+01:00`) l'orologio dell'anteprima parte da quel momento, e con `--demo` ci sono prenotazioni inventate: si possono
   provare le presenze, la pulizia e il riepilogo senza aspettare.

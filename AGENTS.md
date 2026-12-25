@@ -211,7 +211,7 @@ Look at the site without Cloudflare (the simplest way: an in-memory database, no
 node scripts/preview.mjs
 ```
 
-(`node scripts/preview.mjs --now 2026-11-16T10:00:00+01:00` runs it with a FIXED clock, an ISO instant with its offset: the days that open, the
+(`node scripts/preview.mjs --now 2026-11-16T10:00:00+01:00` starts its clock at that moment and lets it run, an ISO instant with its offset; `--demo` fills it with invented bookings in the middle of a working day: the days that open, the
 slots offered, the attendance buttons, the purge of old bookings and the weekly summary all follow that time, so they can be tried without waiting.)
 
 Expected, in English, at start-up:
@@ -279,7 +279,7 @@ length and retention periods from `site.config.js` and leaves bracketed phrases 
 `/admin/consent?study=<id>&lang=<lang>` (session required, A4, black on white, no script) with the browser's print command. The stored
 JSON of a study gets a `consent` key only after a consent form that differs from the defaults is saved. Tell the human the sheet is a
 starting point that his ethics committee or data protection office must review, and that every bracketed phrase must be replaced before
-printing. Never write the text for him and never mark it as reviewed. The sheet holds no personal data and no participant code. On paper the
+printing. Never write the text for him and never mark it as reviewed. The sheet holds no personal data and no participant code (a study whose questionnaire address contains `{code}` keeps a code with each booking: then the sheet has to say so, see `docs/en/studi.md`). On paper the
 participant's block (printed name, date, signature) comes before the researcher's, unless the sheet has the switch "researcher's lines first"; every
 sheet ends with a footer line (study name, "version of <date of the last change>"); the strip on the screen counts the bracketed gaps that remain.
 

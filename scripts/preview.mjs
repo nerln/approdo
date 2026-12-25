@@ -1,7 +1,10 @@
 // Local preview without Cloudflare: the real app (src/app.js) on an in-memory SQLite database, serving the files of public/.
-// Usage: node scripts/preview.mjs [port] [--now <ISO date-time>]   (default port 8799). It never touches a production database and
+// Usage: node scripts/preview.mjs [port] [--demo] [--now <ISO date-time>]   (default port 8799). It never touches a production database and
 // never sends e-mail. Six upcoming weekdays are opened with the default times of site.config.js. Needs Node 22 or newer (node:sqlite).
-// --now runs the whole site with a FIXED clock, for example --now 2026-11-16T10:00:00+01:00 (an instant with its offset, or "Z"):
+// --demo fills it with invented bookings, in the middle of a working day: sessions already done, one to mark as attended, others to come.
+// It also shows the booking form while site.config.js still holds the example values.
+// --now starts the clock of the whole site at that moment, for example --now 2026-11-16T10:00:00+01:00 (an instant with its offset, or
+// "Z"), and lets it run from there:
 // the days that open, the slots that are offered, the attendance buttons ("the session has started"), the purge of old bookings
 // and the weekly summary all follow that time, so those can be tried without waiting. Without it the clock is the real one.
 // It never reports to the anonymous usage count either: it gives handle() no waitUntil (src/usage.js needs one) and runs on an in-memory
@@ -15,12 +18,15 @@ import { fileURLToPath } from "node:url";
 import * as D from "../src/db.js";
 import { handle } from "../src/app.js";
 import { makeDB } from "../test/helpers.mjs";
-import { nowLocal, addDays, weekday } from "../src/slots.js";
+import { nowLocal, addDays, weekday, localToUtc, DEFAULT_TIMES } from "../src/slots.js";
+import { emailKey } from "../src/util.js";
+import { LANGS } from "../src/config.js";
 
 // Arguments: an optional port, and --now <ISO date-time> for a fixed clock.
 const argv = process.argv.slice(2);
 let PORT = 8799;
-let NOW = null; // a Date, or null for the real clock
+let NOW = null; // the moment the clock starts from, or null for the real clock
+let DEMO = false;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === "--now") {
     const v = argv[++i];
@@ -28,10 +34,18 @@ for (let i = 0; i < argv.length; i++) {
     const t = v && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(v) ? Date.parse(v) : NaN;
     if (!Number.isFinite(t)) { console.error(`--now needs an ISO date-time with its offset, for example 2026-11-16T10:00:00+01:00 (got ${JSON.stringify(v)})`); process.exit(2); }
     NOW = new Date(t);
-  } else if (/^\d+$/.test(argv[i])) PORT = Number(argv[i]);
-  else { console.error(`Unexpected argument: ${argv[i]}\nUsage: node scripts/preview.mjs [port] [--now <ISO date-time>]`); process.exit(2); }
+  } else if (argv[i] === "--demo") DEMO = true;
+  else if (/^\d+$/.test(argv[i])) PORT = Number(argv[i]);
+  else { console.error(`Unexpected argument: ${argv[i]}\nUsage: node scripts/preview.mjs [port] [--demo] [--now <ISO date-time>]`); process.exit(2); }
 }
-const clock = () => NOW || new Date();
+if (DEMO && !NOW) {
+  // Five minutes after the second default time (or the only one) of today, or of the coming Monday when today is a Saturday or a Sunday.
+  let d = nowLocal(new Date()).date;
+  while (weekday(d) === 0 || weekday(d) === 6) d = addDays(d, 1);
+  NOW = new Date(localToUtc(d, DEFAULT_TIMES[Math.min(1, DEFAULT_TIMES.length - 1)]).getTime() + 5 * 60_000);
+}
+const started = Date.now();
+const clock = () => (NOW ? new Date(NOW.getTime() + Date.now() - started) : new Date());
 const PUBLIC = fileURLToPath(new URL("../public/", import.meta.url));
 const TYPES = { ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".txt": "text/plain; charset=utf-8" };
 
@@ -45,6 +59,23 @@ for (let i = 1, n = 0; n < 6; i++) {
   if (weekday(d) === 0 || weekday(d) === 6) continue;
   await D.openDay(DB, d, await D.getDefaultTimes(DB));
   n++;
+}
+// Invented people. The first slots of today are over (one attended, one still to mark), the others are to come; a free slot is left on each day.
+if (DEMO) {
+  const names = ["Ada", "Bruno", "Carmen", "Dario", "Elena", "Farid", "Greta", "Hugo", "Ines", "Jonas", "Kira", "Luca", "Marta", "Nadia", "Oscar", "Paula"];
+  const times = await D.getDefaultTimes(DB);
+  await D.openDay(DB, today, times);
+  let k = 0;
+  const add = async (date, time, status) => {
+    const name = names[k];
+    if (!name) return;
+    const email = `${name.toLowerCase()}@example.org`;
+    k++;
+    await D.insertBooking(DB, { id: crypto.randomUUID(), token: D.newToken(), study: "study1", date, time, name, email, email_key: emailKey(email), status, created_at: new Date(clock().getTime() - 3 * 86400_000).toISOString(), expires_at: null, lang: LANGS[k % LANGS.length] });
+  };
+  for (const [i, t] of times.slice(0, -1).entries()) await add(today, t, i === 0 && times.length > 2 ? "attended" : "confirmed");
+  const later = (await D.openDays(DB, addDays(today, 1), addDays(today, 14)));
+  for (const [i, d] of later.entries()) for (const t of times.filter((_, j) => (j + i) % 3 !== 0)) await add(d, t, "confirmed");
 }
 const ASSETS = {
   async fetch(request) {
@@ -66,7 +97,7 @@ createServer(async (req, res) => {
   headers.set("cf-connecting-ip", "127.0.0.1");
   const init = { method: req.method, headers };
   if (!["GET", "HEAD"].includes(req.method)) init.body = Buffer.concat(chunks);
-  const r = await handle(new Request(`http://localhost:${PORT}${req.url}`, init), env, NOW ? { now: NOW } : {});
+  const r = await handle(new Request(`http://localhost:${PORT}${req.url}`, init), env, { ...(NOW ? { now: clock() } : {}), ...(DEMO ? { ignoreUnconfigured: true } : {}) });
   const out = {};
   r.headers.forEach((v, k) => { if (k !== "strict-transport-security") out[k] = v; });
   res.writeHead(r.status, out);
@@ -76,5 +107,6 @@ createServer(async (req, res) => {
   console.log(`Admin panel:       http://localhost:${PORT}/admin`);
   console.log(`Admin password:    ${PREVIEW_PASSWORD}`);
   console.log("In-memory database, no e-mail is sent. Stop with Ctrl+C.");
-  if (NOW) console.log(`Fixed clock: ${NOW.toISOString()} (--now); the site believes it is always that moment.`);
+  if (DEMO) console.log("Demo: every person and booking in it is invented.");
+  if (NOW) console.log(`Clock of the site: it started at ${NOW.toISOString()} and runs from there.`);
 });

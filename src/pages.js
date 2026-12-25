@@ -423,13 +423,16 @@ function calendarButtons(env, L, b) {
 // verifyHint: reserva recién hecha y confirmada al momento (se explica que confirmar el correo es opcional).
 // verifiedNow: la persona acaba de confirmar su correo.
 // instant: reserva recién hecha en modo «al momento» (la página no lleva el código; el correo puede no llevar enlaces o no haber salido).
-export function bookedPage(env, L, b, { justConfirmed = false, mailFailed = false, code = "", onList = false, listLater = false, verifyHint = false, verifiedNow = false, instant = false, studyTitle = "" } = {}) {
+// The questionnaire of the study on the pages of a booking ("" = none, or not yet).
+const questPart = (S, b, quest) => (quest ? `<div class="message-note quest"><p>${esc(b.status === "attended" ? S.questAfter : S.questBefore)}</p><p><a class="button" href="${esc(quest)}" rel="noreferrer">${esc(S.questBtn)}</a></p></div>
+` : "");
+export function bookedPage(env, L, b, { justConfirmed = false, mailFailed = false, code = "", onList = false, listLater = false, verifyHint = false, verifiedNow = false, instant = false, studyTitle = "", quest = "" } = {}) {
   const S = T[L.lang];
   const t = b.token;
   const h = justConfirmed ? S.bookedConfirmed : S.bookedReserved;
   const intro = `${verifiedNow ? `<p class="flash" role="status">${esc(S.verifiedDone)}</p>
 ` : ""}<p class="lede">${esc(S.bookedThanks(b.name))}</p>`;
-  const content = `${calendarButtons(env, L, b)}
+  const content = `${questPart(S, b, quest)}${calendarButtons(env, L, b)}
 <p>${S.bookedCancel(esc(lk(L, `/x/${t}`)))}</p>
 ${code ? `<p class="code-line">${S.codeLine(esc(formatCode(code)))}</p>` : ""}
 <p class="note">${relayOn(env) && !mailFailed ? (noLinks(env, b.email) ? (code ? S.bookedKeepCode : instant ? S.bookedKeepNoLink : S.bookedKeep) : S.bookedKeep) : (instant && mailFailed ? S.bookedMailFailed : S.bookedKeepNoMail)}</p>
@@ -438,7 +441,7 @@ ${verifyHint ? `<div class="message-note"><p>${esc(noLinks(env, b.email) ? S.ver
   return layout(env, L, { noindex: true, noSwitch: true, title: h, path: "/reservar", main: "confirmation-layout", body: bookingPage(h, intro, bookingCard(L, b, studyTitle), content) });
 }
 
-export function confirmPage(env, L, b, state, { k = "", studyTitle = "" } = {}) {
+export function confirmPage(env, L, b, state, { k = "", studyTitle = "", quest = "" } = {}) {
   const S = T[L.lang];
   const t = b.token;
   const card = bookingCard(L, b, studyTitle);
@@ -452,7 +455,7 @@ ${calendarButtons(env, L, b)}
     return layout(env, L, { ...opts, title: S.confirmTitle, body: bookingPage(S.confirmH1, "", card, `<form method="post" action="${esc(lk(L, `/c/${t}`))}"><p><button type="submit" class="big">${esc(S.confirmBtn)}</button></p></form>
 <p><a href="${esc(lk(L, `/x/${t}`))}">${esc(S.confirmCancel)}</a></p>`) });
   if (state === "confirmed")
-    return layout(env, L, { ...opts, title: S.bookedConfirmed, body: bookingPage(S.confirmedH1, "", card, `${calendarButtons(env, L, b)}
+    return layout(env, L, { ...opts, title: S.bookedConfirmed, body: bookingPage(S.confirmedH1, "", card, `${questPart(S, b, quest)}${calendarButtons(env, L, b)}
 <p>${S.confirmedCancel(esc(lk(L, `/x/${t}`)))}</p>`) });
   return gonePage(env, L, S.confirmGone);
 }
@@ -511,9 +514,17 @@ export function termsPage(env, L) {
   return layout(env, L, { main: "page prose", title: S.termsTitle, path: "/condiciones", description: S.termsDesc, body: prose(L, text) });
 }
 // El texto tiene tres frases que dependen de cómo se confirman las reservas (por correo o al momento).
-export function privacyPage(env, L, { instant = false } = {}) {
+// questCode: a study sends people to a questionnaire with a participant code, so the sentence "never linked" would be false. A site that
+// rewrote its privacy text gets the paragraph at the end.
+export function privacyPage(env, L, { instant = false, questCode = false } = {}) {
   const S = T[L.lang];
   let text = instant ? S.privacyInstant.reduce((t, [a, b]) => t.replace(a, b), S.privacy) : S.privacy;
   if (!relayOn(env)) text = S.privacyNoMail.reduce((t, [a, b]) => t.replace(a, b), text);
+  if (env.SELF_HOSTED) text = S.privacySelfHosted.reduce((t, [a, b]) => t.replace(a, b), text);
+  if (env.SELF_HOSTED && !env.TURNSTILE_SITEKEY) text = text.replace(S.privacyTurnstile, "");
+  if (questCode) {
+    const said = S.privacyQuest[1].replace("{mail}", () => (relayOn(env) ? S.privacyQuest[2] : ""));
+    text = text.includes(S.privacyQuest[0]) ? text.replace(S.privacyQuest[0], () => said) : `${text}\n${said}`;
+  }
   return layout(env, L, { main: "page prose", title: S.privacyTitle, path: "/privacidad", description: S.privacyDesc, body: prose(L, text) });
 }

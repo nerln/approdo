@@ -16,30 +16,37 @@ Sessioni di qualsiasi durata, con orari di inizio fissi scelti da te (per esempi
 ## Che cosa fa
 
 - Chi partecipa prenota un giorno e un orario in una pagina pubblica, in italiano, inglese o spagnolo, e conferma per e-mail (o subito, senza e-mail).
-- Il ricercatore, in un pannello riservato, apre giorni e orari, segna le presenze, annulla con un messaggio ed esporta i conteggi.
-- Più studi, un foglio di consenso per studio, un elenco facoltativo di chi vuole sapere dei prossimi studi, promemoria facoltativi.
+- Il ricercatore, in un pannello riservato, apre giorni e orari, prenota per qualcuno, sposta o annulla una prenotazione, segna le presenze ed esporta i conteggi.
+- Più studi, ognuno con il suo foglio di consenso, il suo questionario online e una locandina con il codice QR da stampare, un elenco facoltativo di chi vuole sapere dei prossimi studi, promemoria facoltativi.
 - Tutto ciò che è specifico del laboratorio sta in un solo file, `site.config.js`.
 - Gratuito e open source. Due condizioni: citare Approdo in quello che pubblichi, e la riga «Fatto con Approdo di nerln» resta visibile in fondo alle pagine pubbliche
   ([LICENSE](LICENSE)).
 - Un conteggio anonimo d'uso, attivo di default e che si spegne con una riga (qui sotto).
 
-## Novità della 0.6.0
+## Provalo in cinque minuti
 
-- **Un calendario del mese per scegliere il giorno.** Il modulo mostra un mese alla volta, con i giorni che hanno turni liberi in evidenza e, per chi usa un lettore di schermo, il numero di turni liberi. Toccando un giorno compaiono i suoi orari; un orario scelto in un altro giorno resta scelto, e il suo giorno porta un segno. Senza JavaScript il modulo elenca i giorni come prima.
-- **Un modulo che scorre dove deve.** Ogni volta che si sceglie un orario (anche dopo un errore) la pagina passa al primo passo non completo, porta il pulsante in vista quando si spunta l'ultima casella, non si muove mentre si scrive o si scorrono gli orari con le frecce, e controlla di essere arrivata. Senza lo script funziona lo stesso, solo senza lo scorrimento.
+Sul tuo computer, con [Node.js](https://nodejs.org) 22 o successivo. Niente da installare, nessun account, niente va online:
 
-Per aggiornare dalla 0.5.0 non c'è nessun passo sul database. Vedi [docs/aggiornare.md](docs/aggiornare.md).
+```
+git clone https://github.com/nerln/approdo
+cd approdo
+node scripts/preview.mjs --demo
+```
 
-## Novità della 0.5.0
+Scrive l'indirizzo della pagina di prenotazione, quello del pannello e una password. Le persone e le prenotazioni sono
+inventate, e l'orologio del sito è messo a metà di una giornata di lavoro: puoi segnare chi è venuto, annullare, spostare,
+esportare e stampare. Quando lo fermi con Ctrl+C si dimentica tutto. [Altri modi di provarlo](#provare-in-locale-senza-cloudflare).
 
-- **Aprire più giorni in una volta.** Nel calendario spunti i giorni (o scegli un giorno della settimana) e li apri o li chiudi con un solo pulsante.
-- **Una nuova panoramica.** In cima all'Agenda ci sono quattro cifre, ciò che richiede attenzione, oggi e domani, e l'avanzamento di ogni studio aperto.
-- **Più studi nello stesso tempo.** Ogni studio ha un interruttore «Accetta prenotazioni: Sì / No». Con più studi aperti, il modulo comincia con «Quale studio?».
-- **La lingua del pannello.** In Impostazioni c'è una casella con spagnolo, inglese e italiano. La scelta vale per il pannello, per le e-mail che ricevi e per i file CSV.
-- **Un modulo che scorre da solo.** Nella pagina pubblica il modulo passa al passo successivo quando quello prima è completo. Senza lo script funziona lo stesso, solo senza lo scorrimento.
-- **Self-hosting.** Il sito può girare su un server tuo, con i dati in un solo file SQLite e le e-mail da un server SMTP ([docs/server.md](docs/server.md), in inglese).
+## Novità della 0.7.0
 
-Per aggiornare dalla 0.4.0 non c'è nessun passo sul database. Vedi [docs/aggiornare.md](docs/aggiornare.md).
+- **Prenotare un turno per qualcuno.** Una persona te lo chiede di persona o per telefono: apri il giorno, premi «Prenota per qualcuno» su un turno libero e scrivi il nome. L'e-mail è facoltativa.
+- **Spostare una prenotazione.** Premi «Sposta» accanto a una prenotazione e scegli un altro turno libero. La persona riceve un'e-mail con il turno vecchio e quello nuovo.
+- **Un questionario online per ogni studio.** Scrivi una volta il suo indirizzo: chi prenota lo riceve alla conferma, oppure dopo la sessione. Nell'indirizzo `{code}` diventa un codice partecipante casuale e `{lang}` la lingua. Funziona con [qualunque strumento che legga un indirizzo](docs/studi.md#il-questionario-online).
+- **Una locandina e dei biglietti da stampare,** con i testi dello studio e il codice QR della pagina di prenotazione.
+- **Provarlo con prenotazioni inventate:** `node scripts/preview.mjs --demo`.
+- **Le guide ci sono anche in inglese** ([docs/en/](docs/en/studi.md)).
+
+Il database si aggiorna da solo alla prima visita. Versioni precedenti: [CHANGELOG.md](CHANGELOG.md) (in inglese). Come aggiornare: [docs/aggiornare.md](docs/aggiornare.md).
 
 ## Che cosa esce dalla tua installazione
 
@@ -76,8 +83,9 @@ pannello (Impostazioni) dice sempre se il conteggio è attivo o spento e quando 
 2. **Personalizzalo.** Nel *tuo* nuovo repository su GitHub apri `site.config.js`, premi la matita e sostituisci i valori
    d'esempio con i tuoi: `brand` (il nome breve), `org` (gruppo, università, dipartimento, firma delle e-mail), `responsible` (chi
    è responsabile dei dati), `contactEmail` (un indirizzo del gruppo), `place` (dove ricevi i partecipanti, in ogni lingua),
-   `sessionMinutes`, `slotMinutes` e `defaultTimes` (durata e orari di inizio) e `studyName` (come chiami il tuo studio, per
-   esempio "studio sulla lettura"). `baseUrl` non serve: il sito usa l'indirizzo con cui lo si visita. Poi **Commit changes**.
+   `sessionMinutes`, `slotMinutes` e `defaultTimes` (durata e orari di inizio), `timeZone` (l'esempio dice `Europe/Rome`), `languages` e
+   `adminLanguage` (l'esempio ha le pagine in italiano e inglese e il pannello in italiano) e `studyName` (come chiami il tuo studio, per
+   esempio "studio sulla lettura"). Se togli una lingua da `languages`, togli anche i suoi testi da `texts`: se lo dimentichi il sito si ferma e nomina la riga. `baseUrl` non serve: il sito usa l'indirizzo con cui lo si visita. Poi **Commit changes**.
    **Finché i valori d'esempio (Lab Esempio, Nome Cognome, studio@example.org, Via Esempio...) non sono stati sostituiti, il
    sito mostra "Questo sito non è ancora configurato" al posto del modulo e non accetta prenotazioni**: è voluto, perché nessun
    partecipante prenoti un laboratorio che non esiste. **Come vedere che la modifica ha funzionato:** aspetta uno o due minuti
@@ -308,7 +316,12 @@ accessibile di ogni cella dice il giorno della settimana.
 - **Presenze.** Dopo l'inizio del turno segna "Presente" o "Assente". Chi non è venuto può ricevere, una volta e a mano, la
   proposta di scegliere un altro turno. Chi è venuto non può prenotare di nuovo con lo stesso indirizzo lo studio attivo.
 - **Annullare.** Dal pannello puoi annullare una prenotazione scrivendo un messaggio facoltativo (500 caratteri) per la persona;
-  il pannello ti dice se l'e-mail è partita.
+  il pannello ti dice se l'e-mail è partita. Se non è partita (o le e-mail sono spente), fra le prenotazioni annullate di quel giorno c'è un link che apre il messaggio già scritto nel tuo programma di posta.
+- **Prenotare per qualcuno.** Su un turno libero di un giorno aperto, «Prenota per qualcuno» chiede un nome e, se ce l'hai, un'e-mail. Confermi che la persona
+  rispetta i requisiti e accetta le condizioni; la prenotazione vale subito. Senza e-mail non parte mai niente, e il pannello ti ricorda di avvisare tu la persona. Non c'è preavviso minimo: chi è alla porta si può prenotare adesso.
+- **Spostare una prenotazione.** «Sposta», accanto a una prenotazione confermata, elenca i turni liberi. La persona riceve un'e-mail con il turno vecchio e quello nuovo, il link per il calendario e, se lo scrivi, il tuo messaggio; i link che aveva già continuano a funzionare.
+- **Questionario online.** Nel modulo dello studio, l'indirizzo di un questionario (Sestante, LimeSurvey, Qualtrics o un altro) e quando la persona lo riceve: alla conferma della prenotazione, o quando segni «Presente». Con `{code}` nell'indirizzo ogni persona ha un codice partecipante casuale, che vedi accanto alla prenotazione. Un indirizzo del tuo computer (`http://127.0.0.1`) resta nel pannello. [Come funziona, e che cosa cambia per la privacy](docs/studi.md#il-questionario-online).
+- **Locandina e biglietti.** Studi, «Locandina e biglietti»: una locandina A4 e un foglio con otto biglietti da ritagliare, in ogni lingua, con il codice QR della pagina di prenotazione.
 - **Dati e download.** La sezione Dati ha tre blocchi separati, e ognuno dice a parole se contiene dati personali.
   *Riepilogo senza nomi né e-mail*: una riga per studio e per settimana (prenotati, presenti, assenti, annullati, non segnati) più un
   totale per studio con l'obiettivo; somma le prenotazioni di adesso e i conteggi per settimana che il sito conserva quando cancella quelle
@@ -386,7 +399,7 @@ finché un controllo non è riuscito almeno una volta. Con Turnstile attivo chi 
   nel database. Tutto quello che scrivi in `site.config.js` invece diventa pubblico, e questo include `contactEmail` e `responsible`:
   usa un indirizzo di gruppo (non personale) e scrivi un nome solo se la persona è d'accordo.
 - **Che cosa si conserva.** Per ogni prenotazione: nome o alias, e-mail, giorno e ora, stato, lingua e date di creazione e
-  conferma. Nessun indirizzo IP e nessun codice partecipante: i dati di prenotazione non si collegano ai dati dello studio. Si
+  conferma. Nessun indirizzo IP, e nemmeno un codice partecipante, quindi i dati di prenotazione non si collegano ai dati dello studio, a meno che l'indirizzo del questionario di uno studio contenga `{code}`: allora il codice sta con la prenotazione e si cancella con lei, le e-mail con il link personale restano nella tua posta inviata finché non le cancelli, nel frattempo le risposte sono pseudonime e non anonime, e la pagina sulla privacy lo dice da sola. Si
   tiene un'impronta dell'indirizzo di rete, con sale giornaliero, per un'ora (limite di richieste). L'elenco per studi futuri
   tiene solo e-mail e lingua.
 - **Per quanto tempo.** Le prenotazioni si cancellano `bookingRetentionDays` giorni dopo il turno (anche quelle annullate: annullare
@@ -435,7 +448,8 @@ node scripts/preview.mjs
 All'avvio stampa, in inglese, l'indirizzo (`http://localhost:8799`), quello del pannello (`/admin`) e la password per entrarvi
 (una password casuale nuova a ogni avvio, valida solo per quell'anteprima). Il database è in memoria (si svuota a ogni avvio), non parte nessuna
 e-mail e non si tocca nulla online; ci sono sei giorni feriali già aperti con gli orari di `site.config.js`. Si ferma con Ctrl+C.
-Con un'altra porta: `node scripts/preview.mjs 8801`. Con un orologio fisso, per provare le presenze, la pulizia e il riepilogo senza aspettare:
+Con un'altra porta: `node scripts/preview.mjs 8801`. Con prenotazioni inventate, alcune già da segnare:
+`node scripts/preview.mjs --demo` (mostra il modulo anche finché `site.config.js` ha i valori d'esempio). Per far partire l'orologio da un altro momento:
 `node scripts/preview.mjs --now 2026-11-16T10:00:00+01:00` (un istante ISO con il suo fuso).
 
 Per provarlo invece sul motore vero di Cloudflare (database D1 locale; non serve né il login né la rete), in questa sequenza,
@@ -494,13 +508,14 @@ sezione "Tearing down".
 | `scripts/check-contrast.mjs` | Controllo dei contrasti delle due tavolozze nei due temi |
 | `wrangler.jsonc` | Configurazione del Worker Cloudflare: nome, database D1, file statici. Con il pulsante il database lo crea Cloudflare; lo script scrive qui il `database_id` |
 | `package.json` | Comandi (`npm run deploy`, che è soltanto `wrangler deploy`, `npm run dev`, `npm run build:schema`, i test) e le descrizioni dei campi che il pulsante chiede |
+| `CHANGELOG.md` | Che cosa è cambiato in ogni versione (in inglese) |
 | `PUBLISHING.md`, `scripts/set-owner.mjs` | Per chi pubblica una copia del repository: mette il tuo account GitHub nell'indirizzo del repository, al posto del segnaposto o dell'account di chi ha pubblicato la copia da cui sei partito |
 | `docs/img/` | Le immagini di questo file |
 | `LICENSE`, `CREDITS.md`, `SECURITY.md`, `CITATION.cff` | Licenza del codice (Attribution Assurance License: termini BSD più un credito visibile), licenza a parte della foto, sicurezza e limiti noti, come citare Approdo |
 | `server/` | La variante self-hosted: server Node, adattatore SQLite, client SMTP, strumenti di backup e di importazione, file per Docker e systemd, `env.example` ([docs/server.md](docs/server.md)) |
 | `apps-script/Code.gs` | Il relay di posta per Google Apps Script |
 | `schema.sql`, `src/schema.js`, `src/migrate.js` | Tabelle del database: `schema.sql` è l'unica fonte, `src/schema.js` ne è la copia generata (`npm run build:schema`) e `src/migrate.js` le crea e le aggiorna da solo alla prima richiesta |
-| `src/`, `public/` | Il codice del sito (non si modifica per configurarlo). `src/usage.js` è il conteggio anonimo d'uso |
+| `src/`, `public/` | Il codice del sito (non si modifica per configurarlo). `src/usage.js` è il conteggio anonimo d'uso, `src/quest.js` il questionario di uno studio, `src/print.js` e `src/qr.js` la locandina e i biglietti |
 | `stats-collector/` | Il sorgente del piccolo Worker che riceve i rapporti d'uso e pubblica i totali. Non si pubblica con il tuo sito: non ti serve |
 | `test/`, `test-generic/` | I test |
 | `docs/` | Guide: configurazione, testi dello studio, studi dal pannello ([docs/studi.md](docs/studi.md)), foglio di consenso ([docs/consenso.md](docs/consenso.md)), posta, privacy, aggiornamenti |

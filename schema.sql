@@ -1,4 +1,5 @@
--- Database schema of the booking site. No IP address and no participant code are stored.
+-- Database schema of the booking site. No IP address is stored. A participant code is stored only for a study whose questionnaire
+-- address asks for one ({code}, see src/quest.js), and the link between person and code is deleted with the booking.
 -- This is the ONE source of truth. src/schema.js is generated from it (`npm run build:schema`; a test fails when they differ)
 -- and the Worker runs it by itself on the first request (src/migrate.js: ensureSchema), so there is no migration step to run.
 -- Every statement is CREATE ... IF NOT EXISTS (or INSERT OR IGNORE), so running it twice changes nothing.
@@ -26,7 +27,10 @@ CREATE TABLE IF NOT EXISTS bookings (
   expires_at TEXT,                      -- pending only: ISO UTC, 2 h
   reminded   INTEGER NOT NULL DEFAULT 0,
   lang       TEXT NOT NULL DEFAULT 'es', -- language of the booking: es | en | it
-  verified_at TEXT                      -- when the person proved they receive the e-mail (button or code in the message); NULL = not proven
+  verified_at TEXT,                     -- when the person proved they receive the e-mail (button or code in the message); NULL = not proven
+  qcode      TEXT,                      -- participant code for the questionnaire of the study; NULL = none was needed
+  qsent      INTEGER NOT NULL DEFAULT 0, -- 1 = the questionnaire of after the session was sent by e-mail
+  cancelled_by TEXT                     -- lab | person; NULL = not cancelled, or cancelled before version 4
 );
 -- One live booking per slot and one per e-mail address.
 CREATE UNIQUE INDEX IF NOT EXISTS ux_booking_slot ON bookings(date, time) WHERE status <> 'cancelled';
@@ -37,7 +41,7 @@ CREATE TABLE IF NOT EXISTS rate_limit (k TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_rate ON rate_limit(k, ts);
 CREATE TABLE IF NOT EXISTS login_attempts (k TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_login ON login_attempts(k, ts);
--- Log of e-mails per booking (kind: confirm_request | confirmed | reminder | cancelled | noshow | admin | test). Deleted after 60 days.
+-- Log of e-mails per booking (kind: confirm_request | confirmed | reminder | moved | cancelled | noshow | quest | admin | test). Deleted after 60 days.
 CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY AUTOINCREMENT, booking_id TEXT NOT NULL, kind TEXT NOT NULL, ok INTEGER NOT NULL, err TEXT, at TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_mail_booking ON mail_log(booking_id, at);
 -- People who asked to hear about future studies (optional consent, 24 months by default). Only e-mail and language.
@@ -48,6 +52,8 @@ CREATE TABLE IF NOT EXISTS studies (id TEXT PRIMARY KEY, position INTEGER NOT NU
 -- Counts of the bookings that the purge deleted, per study, ISO week (week = the Monday, YYYY-MM-DD) and status. No names and no
 -- e-mail addresses; it is never purged. Per week, not per day: a count per day could point at one person.
 CREATE TABLE IF NOT EXISTS tallies (study TEXT NOT NULL, week TEXT NOT NULL, status TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (study, week, status));
+-- Participant codes already given, per study, so that none is given twice: no name, no address and no booking beside them. Never purged.
+CREATE TABLE IF NOT EXISTS quest_codes (study TEXT NOT NULL, code TEXT NOT NULL, PRIMARY KEY (study, code));
 -- The schema version of this file: databases at a lower version are upgraded by src/migrate.js. Keep it equal to the
 -- last version in UPGRADES (a test checks it).
-INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '3');
+INSERT OR IGNORE INTO settings (key, value) VALUES ('schema_version', '4');

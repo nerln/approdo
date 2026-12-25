@@ -22,12 +22,17 @@ settimana non ha nomi, ma in uno studio piccolo, per chi sa chi è venuto, può 
 |---|---|---|
 | Per ogni prenotazione: nome o alias, e-mail, giorno e ora, stato (in attesa, confermata, annullata, presente, assente), lingua, data di creazione, data in cui la persona ha confermato di ricevere l'e-mail, se il promemoria è partito | tabella `bookings` | fino a `bookingRetentionDays` giorni dopo il giorno del turno (30 per impostazione predefinita), anche se annullata; se non viene confermata, 2 ore |
 | Registro delle e-mail inviate per ogni prenotazione: tipo, esito, errore, ora. **Non** il testo né l'indirizzo | `mail_log` | 60 giorni |
-| Elenco per studi futuri (solo se la persona ha spuntato la casella facoltativa): e-mail, lingua, data del consenso | `contacts` | `contactMonths` mesi dalla conferma, oppure finché la persona non esce dall'elenco; se la prenotazione non viene confermata, 3 ore |
+| Elenco per studi futuri (solo se la persona ha spuntato la casella facoltativa): e-mail, lingua, data del consenso | `contacts` | `contactMonths` mesi dalla conferma, oppure finché la persona non esce dall'elenco; se la prenotazione non viene confermata, 3 ore; con la conferma «Subito», l'indirizzo aspetta che la persona confermi l'e-mail o venga al turno, altrimenti si cancella |
 | Un'impronta dell'indirizzo di rete (un codice derivato dall'IP con un sale che cambia ogni giorno, da cui non si risale alla persona) per limitare le richieste, e i tentativi di accesso al pannello | `rate_limit`, `login_attempts` | 1 ora |
 | Quando le prenotazioni vengono cancellate, il sito ne conserva i **conteggi**: quante prenotazioni, per studio, **settimana ISO** (la data del lunedì) e stato (prenotata, presente, assente, annullata, confermata e mai segnata). Nessun nome, e-mail o codice. Per settimana e non per giorno, perché un conteggio per giorno conservato per sempre potrebbe individuare una persona | `tallies` | senza scadenza: senza nomi né e-mail, ma vedi sopra: chi sa chi è venuto in quella settimana potrebbe collegare un conteggio a una persona |
 | Giorni e orari aperti, impostazioni del pannello, il risultato dell'ultima chiamata dei promemoria, l'identificativo casuale del conteggio d'uso (`install_id`) e l'ora dell'ultimo tentativo di invio (`usage_ping_at`) | `days`, `day_slots`, `settings` | giorni e orari passati: come le prenotazioni; impostazioni: finché servono |
 
-Non si conservano: indirizzi IP, codici partecipante (i dati di prenotazione non si collegano mai ai dati dello studio), le
+**Il codice partecipante** esiste solo se l'indirizzo del questionario di uno studio contiene `{code}` (vedi [studi.md](studi.md#il-questionario-online)): sta nella
+prenotazione (colonna `qcode`) e si cancella con lei; le e-mail con il link personale restano nella posta inviata finché non le cancelli. Finché ci sono, le risposte al questionario sono pseudonime e non anonime. I codici già usati restano nella tabella
+`quest_codes`, senza nomi, e-mail né prenotazioni accanto, perché nessuno venga assegnato due volte. Senza `{code}` non c'è nessun codice e i dati di
+prenotazione non si collegano ai dati dello studio.
+
+Non si conservano: indirizzi IP, le
 risposte ai questionari, le dichiarazioni spuntate sul modulo (servono solo a poter inviare il modulo), cookie per chi
 prenota. Il pannello di amministrazione usa un cookie di sessione, firmato, solo per te.
 

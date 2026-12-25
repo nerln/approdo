@@ -5,6 +5,7 @@
 // The defaults take the lab's name, place, session length and retention periods from site.config.js; the parts only the lab can know
 // are marked with square brackets (the phrases in BRACKETS below, and nothing else: no template key can be left over).
 // The sheet holds no personal data and no participant code: it is a blank form that is printed and signed on paper.
+import { hasCodes } from "./quest.js";
 import { C, DEFAULT_LANG, LANG_REGISTRY, orgFor } from "./config.js";
 import { T, BUILTIN_TEXTS } from "./i18n.js";
 import { esc } from "./util.js";
@@ -130,7 +131,7 @@ export function consentDefaults(lang, view) {
     D.exclusion = excl(br("es", "who"), decl.epilepsy ? "No pueden participar las personas que tengan o hayan tenido epilepsia." : "", decl.vestibular ? "No pueden participar las personas que tengan o hayan tenido un trastorno vestibular (del oído interno o del equilibrio)." : "");
     D.rights = "Participar es voluntario y no se paga. Puedes negarte a participar o parar en cualquier momento, sin dar ninguna razón y sin ninguna consecuencia para ti.";
     D.dataCollected = br("es", "data");
-    D.storage = `Los datos de la sesión se guardan así: ${br("es", "store")}\nEl nombre y el correo que diste al reservar sirven solo para organizar la sesión, se borran ${days} ${days === 1 ? "día" : "días"} después y no se vinculan con los datos recogidos durante el estudio.`;
+    D.storage = `Los datos de la sesión se guardan así: ${br("es", "store")}\nEl nombre y el correo que diste al reservar sirven solo para organizar la sesión, se borran ${days} ${days === 1 ? "día" : "días"} después${hasCodes(view) ? ". Tu reserva lleva también tu código de participante, el mismo del cuestionario en línea, y lo llevan los correos con el enlace, si los recibes: por eso tus respuestas son seudónimas y no anónimas hasta que se borran la reserva y esos correos." : " y no se vinculan con los datos recogidos durante el estudio."}`;
     D.whoUses = `Solo el equipo de investigación del grupo ${org.group} tendrá acceso a los datos. ${br("es", "share")}`;
     D.publication = "Los resultados pueden presentarse en artículos científicos, congresos e informes, siempre de forma agregada o anónima, de modo que nadie pueda identificarte.";
     D.retention = `${br("es", "keep")}\nLos datos de la reserva (nombre y correo) se borran ${days} ${days === 1 ? "día" : "días"} después de la sesión. Si aceptaste que te avisemos de futuros estudios, tu correo se guarda como máximo ${months} ${months === 1 ? "mes" : "meses"}, o hasta que pidas que se borre.\nLas copias de los avisos de reserva se quedan en el buzón de correo del investigador hasta que termine el estudio, y se conservan recuentos por semana, sin nombres.`;
@@ -147,7 +148,7 @@ export function consentDefaults(lang, view) {
     D.exclusion = excl(br("it", "who"), decl.epilepsy ? "Non possono partecipare le persone che soffrono o hanno sofferto di epilessia." : "", decl.vestibular ? "Non possono partecipare le persone che soffrono o hanno sofferto di disturbi vestibolari (dell'orecchio interno o dell'equilibrio)." : "");
     D.rights = "Partecipare è volontario e non è retribuito. Puoi rifiutarti di partecipare o fermarti in qualsiasi momento, senza dare alcuna spiegazione e senza alcuna conseguenza per te.";
     D.dataCollected = br("it", "data");
-    D.storage = `I dati della sessione si conservano così: ${br("it", "store")}\nIl nome e l'e-mail che hai dato prenotando servono solo a organizzare la sessione, vengono cancellati ${days} ${days === 1 ? "giorno" : "giorni"} dopo e non vengono collegati ai dati raccolti durante lo studio.`;
+    D.storage = `I dati della sessione si conservano così: ${br("it", "store")}\nIl nome e l'e-mail che hai dato prenotando servono solo a organizzare la sessione, vengono cancellati ${days} ${days === 1 ? "giorno" : "giorni"} dopo${hasCodes(view) ? ". La tua prenotazione porta anche il tuo codice partecipante, lo stesso del questionario online, e lo portano le e-mail con il link, se le ricevi: per questo le tue risposte sono pseudonime e non anonime finché non vengono cancellate la prenotazione e quelle e-mail." : " e non vengono collegati ai dati raccolti durante lo studio."}`;
     D.whoUses = `Solo il gruppo di ricerca ${org.group} avrà accesso ai dati. ${br("it", "share")}`;
     D.publication = "I risultati possono essere presentati in articoli scientifici, convegni e rapporti, sempre in forma aggregata o anonima, in modo che nessuno possa identificarti.";
     D.retention = `${br("it", "keep")}\nI dati della prenotazione (nome ed e-mail) vengono cancellati ${days} ${days === 1 ? "giorno" : "giorni"} dopo la sessione. Se hai accettato di essere avvisato dei prossimi studi, la tua e-mail si conserva al massimo ${months} ${months === 1 ? "mese" : "mesi"}, o finché non chiedi di cancellarla.\nLe copie degli avvisi di prenotazione restano nella casella di posta del ricercatore fino alla fine dello studio, e si conservano conteggi per settimana, senza nomi.`;
@@ -164,7 +165,7 @@ export function consentDefaults(lang, view) {
     D.exclusion = excl(br("en", "who"), decl.epilepsy ? "People who have, or have ever had, epilepsy cannot take part." : "", decl.vestibular ? "People who have, or have ever had, a vestibular disorder (inner ear or balance) cannot take part." : "");
     D.rights = "Taking part is voluntary and is not paid. You may refuse to take part, or stop at any moment, without giving any reason and without any consequence for you.";
     D.dataCollected = br("en", "data");
-    D.storage = `The data of the session are stored as follows: ${br("en", "store")}\nThe name and e-mail address you gave when booking are used only to organise the session, are deleted ${days} ${days === 1 ? "day" : "days"} after it, and are not linked to the data collected during the study.`;
+    D.storage = `The data of the session are stored as follows: ${br("en", "store")}\nThe name and e-mail address you gave when booking are used only to organise the session, are deleted ${days} ${days === 1 ? "day" : "days"} after it${hasCodes(view) ? ". Your booking also carries your participant code, the same one as the online questionnaire, and so do the e-mails with the link, if you get any: that is why your answers are pseudonymous, and not anonymous, until the booking and those e-mails are deleted." : ", and are not linked to the data collected during the study."}`;
     D.whoUses = `Only the research team of the ${org.group} group will have access to the data. ${br("en", "share")}`;
     D.publication = "The results may be presented in scientific articles, conferences and reports, always in aggregated or anonymous form, so that nobody can identify you.";
     D.retention = `${br("en", "keep")}\nThe booking data (name and e-mail) are deleted ${days} ${days === 1 ? "day" : "days"} after the session. If you agreed to be told about future studies, your e-mail is kept for ${months} ${months === 1 ? "month" : "months"} at most, or until you ask for it to be removed.\nCopies of the booking notices stay in the researcher's mailbox until the study ends, and counts per week without names are kept.`;
@@ -221,6 +222,9 @@ const EPILEPSY = /epilep|epiless/i;
 export function consentWarnings(lang, view) {
   const out = [];
   if (view.declarations.epilepsy && !EPILEPSY.test(resolveConsent(lang, view).fields.exclusion)) out.push("epilepsy");
+  // Bookings with a participant code: the part about how the data are kept must say that the answers are pseudonymous. The word is what is
+  // looked for: a text that only mentions a code, as the built-in gap suggests, can still promise that nothing is linked.
+  if (hasCodes(view) && !/p?seud[oó]n/i.test(resolveConsent(lang, view).fields.storage)) out.push("code");
   return out;
 }
 

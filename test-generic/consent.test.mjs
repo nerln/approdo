@@ -520,7 +520,7 @@ test("the documentation covers the consent form: docs/consenso.md, the README se
   const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   const doc = read("docs/consenso.md");
   for (const w of ["/admin/consent", "punto di partenza", "comitato etico", "Stampa", "A4", "parentesi quadre", "epilessia", "dati personali"]) assert.ok(doc.includes(w), `docs/consenso.md mentions ${w}`);
-  assert.ok(read("README.md").includes("docs/consenso.md") && read("README.it.md").includes("docs/consenso.md"));
+  assert.ok(read("README.md").includes("docs/en/consenso.md") && read("README.it.md").includes("docs/consenso.md"));
   assert.ok(read("AGENTS.md").includes("src/consent.js") && read("AGENTS.md").includes("/admin/consent"));
   assert.ok(read("docs/studi.md").includes("consenso.md"));
 });

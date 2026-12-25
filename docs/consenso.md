@@ -30,7 +30,7 @@ takes place at: <luogo>".
 
 ## Come si compila
 
-1. Apri **Studi**, scegli lo studio e premi **Formulario di consenso informato** (in italiano: "Modulo di consenso informato"). È una
+1. Apri **Studi**, scegli lo studio e premi **Modulo di consenso informato**. È una
    vista a parte, con il link per tornare allo studio.
 2. Per **ogni lingua del sito** trovi un gruppo di campi, tutti **testo semplice** (tag e link non vengono interpretati; un a capo diventa
    un nuovo paragrafo):
@@ -81,8 +81,9 @@ di serie la nomina da solo quando la dichiarazione è accesa.
 
 ## Privacy
 
-- Il foglio **è in bianco**: non contiene dati personali, e il sito non salva e non mostra nessun codice partecipante né collega una
-  prenotazione ai dati dello studio. La frase di serie sulla conservazione lo dice ai partecipanti.
+- Il foglio **è in bianco**: non contiene dati personali, e nessun codice partecipante. Di norma il sito non collega una prenotazione ai dati dello studio, e la frase di serie
+  sulla conservazione lo dice. Se l'indirizzo del questionario dello studio contiene `{code}` (vedi [studi.md](studi.md#il-questionario-online)), la frase di serie dice invece che la
+  prenotazione porta lo stesso codice delle risposte; se hai scritto un testo tuo che non nomina un codice, l'editor ti avvisa.
 - I fogli **firmati** sono dati personali: conservali come richiede la tua istituzione.
 - Tutto ciò che scrivi nel foglio è testo semplice, ed è protetto dappertutto (pagine, foglio da stampare); non compare nelle pagine
   pubbliche, nelle e-mail né nelle esportazioni.
