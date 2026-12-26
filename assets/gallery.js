@@ -35,6 +35,10 @@
   let place = null;              // where the page was when the gallery opened
   let memory = null, later = 0;  // how the browser remembers the scroll position, to be put back
 
+  let typed = false;             // the last thing used was the keyboard: only then the focus is drawn
+  addEventListener('keydown', () => { typed = true; }, true);
+  addEventListener('pointerdown', () => { typed = false; }, true);
+
   const node = (tag, name) => { const el = document.createElement(tag); el.className = name; return el; };
 
   function setKey(button, icon, label) {
@@ -143,7 +147,7 @@
     const roomH = s.el.clientHeight - px('paddingTop') - px('paddingBottom') - (s.caption ? s.caption.offsetHeight + px('rowGap') : 0);
     const shown = Math.min(Math.max(roomW, 48) / w, Math.max(roomH, 48) / h, s.whole ? 1 : Infinity);
     if (!zoomed || s !== sheets[at]) s.times = 1;
-    else if (s.times === 1) s.times = 1 / shown > 1.25 ? Math.min(1 / shown, 3) : 2;
+    else if (s.times === 1) s.times = 1 / shown > 1.25 ? Math.min(1 / shown, Math.max(3, s.el.clientWidth / (w * shown))) : 2;
     s.image.style.width = Math.round(w * shown * s.times) + 'px';
     s.image.style.height = Math.round(h * shown * s.times) + 'px';
   }
@@ -153,7 +157,7 @@
     if (!s || !s.size || on === zoomed) return;
     if (on) {
       aim = null;
-      strip.scrollTo({ left: at * width, behavior: 'instant' });   // never zoom halfway between two pictures
+      strip.scrollTo({ left: spot(at), behavior: 'instant' });   // never zoom halfway between two pictures
     }
     const before = s.image.getBoundingClientRect();
     const px = x === undefined ? innerWidth / 2 : x;
@@ -189,11 +193,12 @@
     const to = Math.min(sheets.length - 1, Math.max(0, i));
     zoom(false);
     aim = to;
-    strip.scrollTo({ left: to * strip.clientWidth, behavior: still || calm.matches ? 'instant' : 'smooth' });
+    strip.scrollTo({ left: spot(to), behavior: still || calm.matches ? 'instant' : 'smooth' });
     if (still || calm.matches) { at = to; aim = null; update(); }
   }
 
   const step = by => goTo((aim === null ? at : aim) + by);
+  const spot = i => sheets[i].el.offsetLeft;   // the real place: a width that is not a whole number adds up
 
   function onScroll() {
     if (!sheets.length || strip.clientWidth !== width) return;   // the window is being resized
@@ -208,7 +213,7 @@
     zoom(false);
     width = strip.clientWidth;
     sheets.forEach(fit);
-    strip.scrollTo({ left: at * width, behavior: 'instant' });
+    if (sheets.length) strip.scrollTo({ left: spot(at), behavior: 'instant' });
   }
 
   function onKey(e) {
@@ -232,8 +237,8 @@
     pressed = null;
     if (dragged) { dragged = false; return; }
     if (elsewhere || performance.now() - openedAt < 300) return;   // or the second half of a double click on the page
-    if (Math.abs(strip.scrollLeft - at * width) > 2) return;       // still moving to the next picture
-    if (e.target.classList.contains('gallery-image')) zoom(!zoomed, e.clientX, e.clientY);
+    if (Math.abs(sheets[at].el.getBoundingClientRect().left - strip.getBoundingClientRect().left) > 2) return;   // still moving
+    if (e.target.classList.contains('gallery-image')) { openedAt = performance.now(); zoom(!zoomed, e.clientX, e.clientY); }
     else if (e.target.closest('.gallery-caption')) return;
     else if (zoomed) zoom(false);
     else shut(e);
@@ -250,13 +255,13 @@
     if (e.type === 'pointerdown') {
       dragged = false;
       pressed = e.target;
-      drag = zoomed && e.pointerType === 'mouse' && e.button === 0 && !e.ctrlKey ? { x: e.clientX, y: e.clientY } : null;
+      drag = e.pointerType === 'mouse' && e.button === 0 && !e.ctrlKey ? { x: e.clientX, y: e.clientY } : null;
     } else if (e.type === 'pointermove' && drag) {
       if (!(e.buttons & 1)) { drag = null; return; }   // let go where the page could not see it
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!dragged && Math.hypot(dx, dy) < 5) return;
       dragged = true;
-      sheets[at].stage.scrollBy({ left: -dx, top: -dy, behavior: 'instant' });
+      if (zoomed) sheets[at].stage.scrollBy({ left: -dx, top: -dy, behavior: 'instant' });
       drag = { x: e.clientX, y: e.clientY };
     } else if (e.type !== 'pointermove') {
       drag = null;
@@ -300,7 +305,7 @@
     strip.addEventListener('scroll', onScroll, { passive: true });
     strip.addEventListener('pointerdown', onPointer);
     for (const type of ['pointermove', 'pointerup', 'pointercancel']) box.addEventListener(type, onPointer);
-    box.addEventListener('keydown', onKey);
+    addEventListener('keydown', e => { if (box.open) onKey(e); }, true);
     box.addEventListener('close', onClose);
     new ResizeObserver(onResize).observe(strip);
     // Back, on a phone, closes the gallery and leaves the page where it was.
@@ -334,18 +339,18 @@
     const root = document.documentElement;
     const bar = innerWidth - root.clientWidth;
     place = { x: scrollX, y: scrollY };
-    if (bar > 0) root.style.paddingRight = bar + 'px';   // where scrollbars take room: no sideways jump
+    if (bar > 0) { root.style.scrollbarGutter = 'auto'; root.style.paddingRight = bar + 'px'; }   // where scrollbars take room: no sideways jump
     root.classList.add('gallery-open');
     box.showModal();
     try {
       clearTimeout(later);
       if (memory === null) memory = history.scrollRestoration;
       history.scrollRestoration = 'manual';   // or a page opened at #section would jump back to it
-      history.pushState({ ...(history.state && typeof history.state === 'object' ? history.state : {}), gallery: true }, '');
+      history.pushState({ ...(history.state && typeof history.state === 'object' ? history.state : {}), pictureGallery: [scrollX, scrollY] }, '');
     } catch { /* some embedded pages forbid it: the gallery works, only Back does not close it */ }
     width = strip.clientWidth;
     openedAt = performance.now();
-    strip.scrollTo({ left: at * width, behavior: 'instant' });
+    if (sheets.length) strip.scrollTo({ left: spot(at), behavior: 'instant' });
     update();
   }
 
@@ -353,14 +358,22 @@
     zoom(false);
     clearTimeout(settle);
     document.documentElement.classList.remove('gallery-open');
-    document.documentElement.style.paddingRight = '';
-    if (history.state && history.state.gallery) history.back();
+    document.documentElement.style.paddingRight = document.documentElement.style.scrollbarGutter = '';
+    if (history.state && history.state.pictureGallery) history.back();
     else settlePage();
     sheets = [];
     strip.replaceChildren();
-    if (opener) opener.focus({ preventScroll: true });
+    if (opener) opener.focus({ preventScroll: true, focusVisible: typed });
     opener = null;
   }
+
+  // The page was reloaded with the gallery open: back to where it was, and out of the gallery's entry.
+  const left = history.state && history.state.pictureGallery;
+  if (left) addEventListener('load', () => {
+    if (left.length) scrollTo({ left: left[0], top: left[1], behavior: 'instant' });
+    addEventListener('popstate', () => setTimeout(() => { history.scrollRestoration = 'auto'; }, 400), { once: true });
+    history.back();
+  });
 
   document.addEventListener('click', e => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

@@ -86,11 +86,13 @@ html.gallery-open { overflow: hidden; }
 
 @media (max-width: 299px) { .gallery-count { display: none; } }
 
+.gallery:not(.is-zoomed) .gallery-bar { pointer-events: auto; }
+
 /* From a tablet up: arrows at the two sides, zoom and close at the top right, the count under the picture. */
 @media (min-width: 48rem) and (min-height: 30rem) {
   .gallery { --edge: 5.5rem; --foot: 4.25rem; }
   .gallery-sheet { padding-top: 1.75rem; }
-  .gallery-bar { inset: 0; display: block; padding: 0; }
+  .gallery .gallery-bar, .gallery:not(.is-zoomed) .gallery-bar { inset: 0; display: block; padding: 0; pointer-events: none; }
   .gallery-key { position: absolute; }
   .gallery-prev, .gallery-next { top: calc(50% - 1.5rem); }
   .gallery-prev { left: 1.25rem; }
