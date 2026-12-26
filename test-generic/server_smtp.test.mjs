@@ -241,7 +241,7 @@ test("smtp config: the settings, the defaults, and the placeholders", (t) => {
   assert.equal(configFor(dir).smtp, null);
   assert.equal(configFor(dir, { SMTP_HOST: "change-me" }).smtp, null, "a placeholder is not a setting");
   const c = configFor(dir, { SMTP_HOST: "mail.example.org", SMTP_USER: "mailer", SMTP_PASS: PASS, SMTP_FROM: "studies@lab.example.org" });
-  assert.deepEqual({ ...c.smtp }, { host: "mail.example.org", port: 587, secure: false, user: "mailer", pass: PASS, from: "studies@lab.example.org", allowPlain: false });
+  assert.deepEqual({ ...c.smtp }, { host: "mail.example.org", port: 587, secure: false, user: "mailer", pass: PASS, from: "studies@lab.example.org", replyTo: undefined, allowPlain: false });
   assert.equal(configFor(dir, { SMTP_HOST: "mail.example.org", SMTP_SECURE: "1", SMTP_FROM: "a@b.example" }).smtp.port, 465);
   assert.equal(c.appEnv.MAIL_RELAY_URL, SMTP_RELAY_URL);
   assert.match(c.appEnv.MAIL_RELAY_KEY, /^[0-9a-f]{64}$/);

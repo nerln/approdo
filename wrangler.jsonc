@@ -29,5 +29,7 @@
       "database_name": "approdo"
     }
   ],
+  // Every night: deletes the data whose time is over (src/index.js, scheduled).
+  "triggers": { "crons": ["17 3 * * *"] },
   "observability": { "enabled": false }
 }

@@ -6,8 +6,8 @@ abstract: "A booking site for lab studies with sessions of any length, fixed sta
 authors:
   - name: "nerln"
     website: "https://nerln.github.io/"
-version: "0.7.1"
-date-released: "2026-12-25"
+version: "0.7.2"
+date-released: "2026-12-26"
 url: "https://nerln.github.io/approdo/"
 repository-code: "https://github.com/nerln/approdo"
 license-url: "https://github.com/nerln/approdo/blob/main/LICENSE"

@@ -146,10 +146,10 @@ test("dynamic-path matching: the aliases never reach the static assets, other pa
 test("rate limits: an alias spends the same allowance as its original, and stops at the same request", async () => {
   const { env } = await setup();
   const post = (p, ip) => call(env, req(p, { method: "POST", fields: { email: "x@example.org", code: "000000", t: "bad", slot: "", web: "" }, ip }));
-  const firstBlocked = async (p) => { const ip = freshIp(); for (let i = 1; i <= 60; i++) if ((await post(p, ip)).status === 429) return i; return 0; };
+  const firstBlocked = async (p) => { const ip = freshIp(); for (let i = 1; i <= 200; i++) if ((await post(p, ip)).status === 429) return i; return 0; };
   for (const [es, en] of [["/reservar", "/book"], ["/gestionar", "/manage"], ["/baja", "/unsubscribe"]]) {
     const a = await firstBlocked(es), b = await firstBlocked(en);
-    assert.ok(a > 1 && a <= 60, `${es} is rate limited (${a})`);
+    assert.ok(a > 1 && a <= 200, `${es} is rate limited (${a})`);
     assert.equal(b, a, `${en} blocks at the same request as ${es}`);
     // one shared allowance: spend most of it on the original, the alias runs out at once
     const ip = freshIp();

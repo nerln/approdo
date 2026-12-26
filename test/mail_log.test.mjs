@@ -181,7 +181,10 @@ test("A8 la lista de puesta en marcha muestra la última llamada en hora local y
   const { DB, env, s } = await admin({ ...RELAY });
   await D.setSetting(DB, "cron_result", JSON.stringify({ at: "2026-11-15T09:00:00.000Z", sent: 3, failed: 1 }));
   let h = await get(env, s);
-  assert.match(h, /<li class="ok">Listo: recordatorios automáticos el día antes \(última llamada: 15\/11 10:00, 3 enviados, 1 fallidos\)/);
+  assert.match(h, /<li class="todo">Pendiente: recordatorios automáticos el día antes \(última llamada: 15\/11 10:00, 3 enviados, 1 fallidos\)/, "uno no salió: pendiente");
+  await D.setSetting(DB, "cron_result", JSON.stringify({ at: "2026-11-15T09:00:00.000Z", sent: 3, failed: 0 }));
+  h = await get(env, s);
+  assert.match(h, /<li class="ok">Listo: recordatorios automáticos el día antes \(última llamada: 15\/11 10:00, 3 enviados/);
   await D.setSetting(DB, "cron_result", JSON.stringify({ at: "2026-11-15T07:00:00.000Z", sent: 3, failed: 0 }));
   h = await get(env, s);
   assert.match(h, /<li class="todo">Pendiente: recordatorios automáticos el día antes \(última llamada: 15\/11 08:00/, "27 h: pendiente");

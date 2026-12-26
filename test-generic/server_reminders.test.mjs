@@ -21,7 +21,7 @@ function recorder(answer = () => ({ ok: true, sent: 0, failed: 0 })) {
   };
   return { handle, calls };
 }
-const timer = (over) => createReminderTimer({ makeCtx: (now) => ({ now }), setInterval: () => 1, clearInterval: () => {}, ...over });
+const timer = (over) => createReminderTimer({ makeCtx: (now) => ({ now }), setInterval: () => 1, clearInterval: () => {}, clean: async () => {}, ...over });
 
 test("the signed request is the one the application checks: POST /cron/remind?sig= HMAC-SHA256 of the body, with a timestamp", async () => {
   const c = clock(at(DAY, "10:05"));

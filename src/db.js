@@ -309,10 +309,6 @@ export async function openDay(db, date, times) {
   await run(db, "INSERT OR IGNORE INTO days (date) VALUES (?1)", date);
   for (const t of times) await run(db, "INSERT OR IGNORE INTO day_slots (date, time) VALUES (?1, ?2)", date, t);
 }
-export async function closeDay(db, date) {
-  await run(db, "DELETE FROM day_slots WHERE date = ?1", date);
-  await run(db, "DELETE FROM days WHERE date = ?1", date);
-}
 // Bulk versions for the chosen days of the calendar: ONE batch (atomic in D1), whatever the number of days. The dates and times travel
 // as JSON arrays read with json_each, so the statement count and the bound parameters do not grow with them.
 // (openDays above is the query "which days are open between two dates"; these two are the writes.)
@@ -335,7 +331,7 @@ export async function closeDaysBulk(db, dates) {
   ]);
 }
 export async function addSlot(db, date, time) { await run(db, "INSERT OR IGNORE INTO day_slots (date, time) VALUES (?1, ?2)", date, time); }
-export async function removeSlot(db, date, time) { await run(db, "DELETE FROM day_slots WHERE date = ?1 AND time = ?2", date, time); }
+export async function removeSlot(db, date, time) { await run(db, "DELETE FROM day_slots WHERE date = ?1 AND time = ?2 AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.date = ?1 AND b.time = ?2 AND b.status <> 'cancelled')", date, time); }
 
 // ---- reservas -------------------------------------------------------------
 const ACTIVE = "('pending','confirmed','attended','noshow')";
@@ -346,18 +342,21 @@ export async function takenSlots(db, from, to) {
 export async function liveBookingForSlot(db, date, time) {
   return first(db, "SELECT id, status FROM bookings WHERE date = ?1 AND time = ?2 AND status <> 'cancelled'", date, time);
 }
+export const liveEmailSlot = (db, key) => first(db, "SELECT date, time FROM bookings WHERE email_key = ?1 AND status IN ('pending','confirmed')", key);
 export async function hasLiveEmail(db, key) {
   return !!(await first(db, "SELECT 1 AS x FROM bookings WHERE email_key = ?1 AND status IN ('pending','confirmed')", key));
 }
 // Una sola sentencia: no se inserta si hay una reserva viva del mismo día a menos de SLOT_MINUTES de inicio
 // (con turnos flexibles dos inicios distintos pueden pisarse y el índice único no lo ve).
-export async function insertBooking(db, b) {
+// requireOpen: the slot must still be open at this very moment (the researcher can close it while the form is on its way).
+export async function insertBooking(db, b, { requireOpen = false } = {}) {
   try {
     const r = await run(db,
       `INSERT INTO bookings (id, token, study, date, time, name, email, email_key, status, created_at, expires_at, reminded, lang)
        SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,0,?12
        WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE date = ?4 AND status <> 'cancelled'
-         AND abs(CAST(substr(time,1,2) AS INTEGER) * 60 + CAST(substr(time,4,2) AS INTEGER) - ?13) < ?14)`,
+         AND abs(CAST(substr(time,1,2) AS INTEGER) * 60 + CAST(substr(time,4,2) AS INTEGER) - ?13) < ?14)
+       ${requireOpen ? "AND EXISTS (SELECT 1 FROM day_slots WHERE date = ?4 AND time = ?5) AND EXISTS (SELECT 1 FROM days WHERE date = ?4)" : ""}`,
       b.id, b.token, b.study, b.date, b.time, b.name, b.email, b.email_key, b.status, b.created_at, b.expires_at ?? null, normLang(b.lang),
       hhmmToMin(b.time), SLOT_MINUTES);
     return changes(r) > 0 ? { ok: true } : { ok: false, reason: "taken" };
@@ -452,7 +451,20 @@ export const setStatus = async (db, id, status, fromStatuses) => {
 };
 // Cancels and writes who did it: "lab" (from the dashboard) or "person" (with the link of the booking).
 export const cancelBooking = async (db, id, by) => changes(await run(db, "UPDATE bookings SET status = 'cancelled', expires_at = NULL, cancelled_by = ?2 WHERE id = ?1 AND status IN ('pending','confirmed')", id, by)) > 0;
-export const deleteBooking = (db, id) => run(db, "DELETE FROM bookings WHERE id = ?1", id);
+// Only a booking that still waits: one confirmed in the meantime stays. True when it was deleted.
+export const deleteBooking = async (db, id) => changes(await run(db, "DELETE FROM bookings WHERE id = ?1 AND status = 'pending'", id)) > 0;
+// A cancelled booking whose person came after all (or did not): from the dashboard, once the slot has started. False when another booking
+// takes any part of that time, with the same rule as insertBooking.
+export async function reviveBooking(db, b, status) {
+  try {
+    return changes(await run(db, `UPDATE bookings SET status = ?2, cancelled_by = NULL WHERE id = ?1 AND status = 'cancelled'
+      AND NOT EXISTS (SELECT 1 FROM bookings o WHERE o.id <> ?1 AND o.date = ?3 AND o.status <> 'cancelled'
+        AND abs(CAST(substr(o.time,1,2) AS INTEGER) * 60 + CAST(substr(o.time,4,2) AS INTEGER) - ?4) < ?5)`, b.id, status, b.date, hhmmToMin(b.time), SLOT_MINUTES)) > 0;
+  } catch (e) {
+    if (/UNIQUE|constraint/.test(String(e && e.message))) return false;
+    throw e;
+  }
+}
 export const bookingsBetween = (db, from, to) =>
   all(db, "SELECT * FROM bookings WHERE date >= ?1 AND date <= ?2 ORDER BY date, time", from, to);
 export const confirmedOn = (db, date) =>

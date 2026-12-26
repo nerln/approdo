@@ -3,7 +3,7 @@
 // The copy goes to <folder>/approdo-YYYYMMDD-HHMMSS.sqlite (UTC), folder = BACKUP_DIR or ./backups. It never overwrites a file,
 // and it checks the copy before it says it is done. The copy holds names and e-mail addresses: it is private to the account (0600).
 // Same variables as the server: DB_PATH, ENV_FILE. Prints only the file name and its size.
-import { chmodSync, existsSync, mkdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -45,6 +45,18 @@ export function backupTo(source, target, { busyTimeoutMs = 5000 } = {}) {
   return { file: to, bytes: statSync(to).size };
 }
 
+// Deletes only our own copies older than `days`, by the date in their name. 0 keeps everything.
+export function pruneBackups(folder, days, nowMs = Date.now()) {
+  if (!(days > 0)) return 0;
+  const limit = stamp(new Date(nowMs - days * 86400_000));
+  let n = 0;
+  for (const name of readdirSync(folder)) {
+    const m = /^approdo-(\d{8}-\d{6})\.sqlite$/.exec(name);
+    if (m && m[1] < limit) { unlinkSync(join(folder, name)); n++; }
+  }
+  return n;
+}
+
 export function main(argv = process.argv.slice(2), env = process.env) {
   let config;
   try { config = loadConfig(env); } catch (e) {
@@ -55,7 +67,16 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   const folder = resolve(argv[0] || config.backupDir);
   try {
     const { file, bytes } = backupTo(config.dbPath, join(folder, `approdo-${stamp()}.sqlite`), { busyTimeoutMs: config.busyTimeoutMs });
+    // Which database it was, and how much it holds: a copy of the wrong, empty file must be noticed today and not on the day it is needed.
+    const copy = new DatabaseSync(file, { readOnly: true });
+    let n;
+    try { n = copy.prepare("SELECT COUNT(*) AS n FROM bookings").get().n; } finally { copy.close(); }
+    console.log(`database copied: ${resolve(config.dbPath)} (${n} bookings)`);
     console.log(`backup written: ${file} (${bytes} bytes)`);
+    const days = Number(env.BACKUP_KEEP_DAYS || 0);
+    if (!Number.isInteger(days) || days < 0) throw new Error("BACKUP_KEEP_DAYS must be a whole number of days");
+    const removed = pruneBackups(folder, days);
+    if (removed) console.log(`old backups deleted: ${removed}`);
     return 0;
   } catch (e) {
     console.error(`backup failed: ${e.message}`);

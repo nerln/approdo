@@ -2,6 +2,38 @@
 
 How to update, and what each version asks of you: [docs/en/aggiornare.md](docs/en/aggiornare.md).
 
+## 0.7.2
+
+Defects found by eight readers of the code, each with a test. Update soon if your site takes bookings.
+
+Data:
+
+- Booking with an address that already has a slot, or that already took part, gives one answer for both. The pages after booking and cancelling no longer show that an address is on the list for future studies. With the e-mails off, typing the booking code no longer counts as proof of the address.
+- Expired data is deleted every night, on Cloudflare and on your own server, also when nobody opens the site. `BACKUP_KEEP_DAYS` makes the backup command delete its own old copies.
+- A web address written as a name cannot be tapped in the notice to the researcher.
+- `.gitignore` leaves out the copies of the database.
+
+Bookings:
+
+- A slot that has started can no longer be cancelled, neither by the person nor from the dashboard. A booking cancelled by mistake can still be marked as attended or no-show once its time has started.
+- A booking that was confirmed is not deleted when the mail service seems to fail, and closing a day while somebody books leaves no booking in a closed slot.
+- A second tap on the button does not replace the booking with an error.
+- Thirty people behind one network can book within ten minutes (24 with the e-mails on), and what was typed stays in the form when a limit is reached. The site still sends at most 30 confirmations an hour.
+- One network cannot lock the owner of an address out of "Manage my booking".
+- Changing the language keeps the study.
+
+Dashboard:
+
+- Cancelling or moving a booking can close its slot too. "Move" starts with no slot chosen.
+- "Attended" asks first when it sends the questionnaire at once. The code of a no-show says to throw it away.
+- Reminders that failed are no longer shown as done. The confirmation of a booking can be sent again when the first one failed.
+
+Own server: the backup command says which database it copied and how many bookings it holds, replies to e-mails sent with SMTP go to `contactEmail` (or `SMTP_REPLY_TO`), and the guides say how to put the data back.
+
+Known limit: with two open studies, somebody who types another person's address can still tell whether that person took part in one of them.
+
+Nothing changes in the database.
+
 ## 0.7.1
 
 From a second newcomer, who came from the website and recruits people in a corridor:

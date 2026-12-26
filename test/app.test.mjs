@@ -136,11 +136,11 @@ test("tiempo minimo de 4 s entre cargar y enviar", async () => {
   assert.equal(rows(DB).length, 0);
 });
 
-test("limite: 20 peticiones cada 10 minutos por IP; las filas se purgan a la hora", async () => {
+test("limite: 120 peticiones cada 10 minutos por IP; las filas se purgan a la hora", async () => {
   const { DB, env } = await setup();
-  for (let i = 0; i < 20; i++) assert.notEqual((await book(env, { email: `x${i}@unidemo.es`, slot: "bad" })).status, 429);
+  for (let i = 0; i < 120; i++) assert.notEqual((await book(env, { email: `x${i}@unidemo.es`, slot: "bad" })).status, 429);
   assert.equal((await book(env)).status, 429);
-  assert.equal(DB.raw.prepare("SELECT count(*) n FROM rate_limit").get().n, 20);
+  assert.equal(DB.raw.prepare("SELECT count(*) n FROM rate_limit").get().n, 120);
   assert.ok(!JSON.stringify(DB.raw.prepare("SELECT * FROM rate_limit").all()).includes("1.2.3.4"), "solo hash");
   assert.equal((await book(env, {}, { ip: "8.8.8.8" })).status, 200, "otra IP no se ve afectada");
   await call(env, req("/"), later(61 * 60_000));

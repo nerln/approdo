@@ -14,10 +14,14 @@ import { maybeReport } from "./usage.js";
 import { ensureSchema } from "./migrate.js";
 import { canonicalPath, icsFileName } from "./paths.js";
 import { themeCss } from "./theme.js";
-import { nowLocal, addDays, localToMinutes, localToUtc, isRealDate, TIME_RE, DAYS_AHEAD, MIN_NOTICE_HOURS, SHORT_NOTICE_MIN, SHORT_GRACE_MIN, SLOT_MINUTES, flexStarts, flexAllows, hhmmToMin, minToHhmm, inBreak, breakMinutes } from "./slots.js";
+import { nowLocal, addDays, localToMinutes, localToUtc, isRealDate, TIME_RE, DAYS_AHEAD, MIN_NOTICE_HOURS, SHORT_NOTICE_MIN, SHORT_GRACE_MIN, SLOT_MINUTES, flexStarts, flexAllows, hhmmToMin, minToHhmm, inBreak, breakMinutes, slotStarted } from "./slots.js";
 
 const RATE_MAX = 20; // una clase en la red del campus comparte una sola direccion
 const RATE_WINDOW_MS = 10 * 60_000;
+// A class that scans the same QR code shares one network address: wrong tries and good bookings are counted apart.
+export const BOOK_TRY_MAX = 120; // forms sent per address, wrong ones included
+export const BOOK_OK_MAX = 30; // forms per address that passed every check
+export const BOOK_OK_MAIL_MAX = 24; // the same when each one sends an e-mail: one address alone must not use up MAIL_BRAKE_MAX
 const PENDING_MS = 2 * 3600_000;
 const CODE_ALL_MAX = 30; // techo por correo desde cualquier IP, contra quien reparte los intentos
 const CODE_ALL_WINDOW_MS = 60 * 60_000;
@@ -264,20 +268,27 @@ async function book(request, env, c, L) {
   if (c.unconfigured) return html(P.messagePage(env, L, S.unconfTitle, S.unconfP), 503);
   const { db, nowMs } = c;
   const k = await c.ipKey(request);
-  if ((await D.countSince(db, "rate_limit", k, nowMs - RATE_WINDOW_MS)) >= RATE_MAX)
-    return html(P.messagePage(env, L, S.rateTitle, S.rateP), 429);
-  await D.addHit(db, "rate_limit", k, nowMs);
+  // Written down before the final count, so that requests sent together see one another. Over the limit nothing more is written:
+  // a flood must not fill the table, and who insists does not stay blocked for longer.
+  const mine = async (kind, max) => {
+    const key = `${kind}:${k}`, since = nowMs - RATE_WINDOW_MS;
+    if ((await D.countSince(db, "rate_limit", key, since)) >= max) return false;
+    await D.addHit(db, "rate_limit", key, nowMs);
+    return (await D.countSince(db, "rate_limit", key, since)) <= max;
+  };
+  const mayTry = await mine("book", BOOK_TRY_MAX);
 
   const f = await request.formData();
   const get = (x) => String(f.get(x) ?? "").trim();
-  // Honeypot: un robot rellena este campo. Respuesta como si todo fuera bien, sin guardar nada.
-  if (get("web") !== "") return html(P.pendingPage(env, L, get("email")));
 
   const values = { study: get("study"), slot: get("slot"), name: get("name"), email: get("email"), noepi: get("noepi"), vestibular: get("vestibular"), accept: get("accept"), future: get("future") };
   // Solo "1" (lo que manda la casilla) cuenta como consentimiento: cualquier otro valor se ignora.
   values.future = values.future === "1" ? "1" : "";
   const redo = (msg, status = 400, field = "") => renderIndex(env, c, L, { error: msg, errorField: field, values, status });
 
+  if (!mayTry) return redo(S.rateP, 429); // with what was typed still in the form
+  // Honeypot: un robot rellena este campo. Respuesta como si todo fuera bien, sin guardar nada.
+  if (get("web") !== "") return html(P.pendingPage(env, L, get("email")));
   const tf = await checkForm(db, get("t"), nowMs, "form");
   if (tf === "fast") return redo(S.err.tooFast);
   if (tf !== "ok") return redo(S.err.expired);
@@ -318,8 +329,7 @@ async function book(request, env, c, L) {
   if (!free) return redo(S.err.taken, 409, "slot");
 
   const key = emailKey(values.email);
-  if (await D.hasLiveEmail(db, key)) return redo(mailText(L.lang, "err.liveEmail", relayOn(env)), 409, "email");
-  if (await D.hasAttended(db, key, study)) return redo(S.err.attended, 409, "email");
+  if (!(await mine("ok", relayOn(env) ? BOOK_OK_MAIL_MAX : BOOK_OK_MAX))) return redo(S.rateP, 429);
 
   const useRelay = relayOn(env);
   // Con el correo activado hay dos maneras de confirmar (ajuste del panel): por correo, con enlace o código en 2 horas,
@@ -327,16 +337,19 @@ async function book(request, env, c, L) {
   const instant = useRelay && (await D.getConfirmMode(db)) === "instant";
   // Freno global: cuantos correos de reserva salieron en la ultima hora, vengan de donde vengan.
   if (useRelay && (await D.mailsSince(db, instant ? "confirmed" : "confirm_request", new Date(nowMs - 3600_000).toISOString())) >= MAIL_BRAKE_MAX)
-    return html(P.messagePage(env, L, S.rateTitle, S.rateP), 429);
+    return redo(S.brakeP, 429);
   if (useRelay && (await mails24h(c)) >= MAIL_DAY_MAX) return html(P.messagePage(env, L, S.dayFullTitle, S.dayFullP), 429);
+  // After every limit: once one is reached, a known and an unknown address get the same page.
+  // One answer for "has a slot" and "already took part": whoever types somebody else's address must not learn which of the two it is.
+  if ((await D.hasLiveEmail(db, key)) || (await D.hasAttended(db, key, study))) return redo(mailText(L.lang, "err.liveEmail", relayOn(env)), 409, "email");
   const b = {
     id: crypto.randomUUID(), token: D.newToken(), study, date, time, name: values.name, email: values.email, email_key: key,
     status: useRelay && !instant ? "pending" : "confirmed", created_at: c.now.toISOString(), lang: L.lang,
     // Una reserva sin confirmar nunca retiene el hueco más allá del inicio del turno (turnos de hoy con poca antelación).
     expires_at: useRelay && !instant ? new Date(Math.min(nowMs + PENDING_MS, localToUtc(date, time).getTime())).toISOString() : null,
   };
-  const r = await D.insertBooking(db, b);
-  if (!r.ok) return redo(r.reason === "email" ? S.err.raceEmail : S.err.raceSlot, 409, r.reason === "email" ? "email" : "slot");
+  const r = await D.insertBooking(db, b, { requireOpen: !fx });
+  if (!r.ok) return redo(r.reason === "email" ? mailText(L.lang, "err.liveEmail", relayOn(env)) : S.err.raceSlot, 409, r.reason === "email" ? "email" : "slot");
   // Casilla opcional de avisos: fila sin confirmar; con el correo apagado la reserva ya esta confirmada y la fila tambien.
   // Confirmada al momento: nadie ha comprobado el correo, así que la fila espera a que la persona venga (el panel la
   // confirma al marcar «Asistió»); si cancela o no viene, la limpieza la borra.
@@ -351,23 +364,25 @@ async function book(request, env, c, L) {
     const res = await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, b, { code, instant: true, quest: await D.questForPerson(db, b) }) });
     if (!res.ok) await D.setSetting(db, "mail_fail_last", JSON.stringify({ at: c.now.toISOString(), error: scrubErr(res.error) }));
     if ((await mails24h(c)) < MAIL_ADMIN_SKIP) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "confirmed", await withStudyLabel(c.db, b), await D.getAdminLang(c.db)) });
-    const listed = await onList(db, b);
     // Sin el código en la página: solo va en el correo, para que escribirlo o pulsar su botón demuestre que el correo llega.
-    return html(P.bookedPage(env, L, b, { justConfirmed: true, mailFailed: !res.ok, onList: listed, listLater: values.future === "1" && !listed, verifyHint: res.ok, instant: true, studyTitle: await studyTitleFor(db, b, L.lang), quest: await D.questForPerson(db, b) }));
+    return html(P.bookedPage(env, L, b, { justConfirmed: true, mailFailed: !res.ok, onList: false, listLater: values.future === "1", verifyHint: res.ok, instant: true, studyTitle: await studyTitleFor(db, b, L.lang), quest: await D.questForPerson(db, b) }));
   }
 
   if (useRelay) {
     const code = await D.bookingCode(db, b);
     const res = await sendLogged(env, c, b.id, "confirm_request", { to: b.email, ...tplConfirmRequest(env, b, { code }) });
     if (!res.ok) {
-      await D.deleteBooking(db, b.id);
-      await D.contactDropPending(db, b.id);
+      // The answer of the mail service can get lost although the message left: who has already confirmed keeps the slot.
+      const deleted = await D.deleteBooking(db, b.id);
+      if (deleted) await D.contactDropPending(db, b.id);
       await D.setSetting(db, "mail_fail_last", JSON.stringify({ at: c.now.toISOString(), error: scrubErr(res.error) }));
+      const kept = deleted ? null : await D.bookingById(db, b.id);
+      if (kept && kept.status === "confirmed") return html(P.bookedPage(env, L, kept, { justConfirmed: true, studyTitle: await studyTitleFor(db, kept, L.lang), quest: await D.questForPerson(db, kept) }));
       return redo(S.err.mail, 502);
     }
     return html(P.pendingPage(env, L, b.email, b, { formToken: await signForm(db, nowMs, "manage") }));
   }
-  return html(P.bookedPage(env, L, b, { code: await D.bookingCode(db, b), onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, L.lang), quest: await D.questForPerson(db, b) }));
+  return html(P.bookedPage(env, L, b, { code: await D.bookingCode(db, b), onList: values.future === "1", studyTitle: await studyTitleFor(db, b, L.lang), quest: await D.questForPerson(db, b) }));
 }
 
 // The notice to the researcher names the study only when the studies come from the panel and there is more than one: by its own public
@@ -414,7 +429,9 @@ async function confirmNow(env, c, b) {
 // Una reserva confirmada al momento puede, si la persona quiere, confirmar su correo: demuestra que el mensaje le llega
 // presentando el código, que solo viaja por correo (en el enlace del mensaje o escrito en «Gestionar mi reserva»).
 // Devuelve true si ha quedado confirmado ahora. También apunta a la lista de avisos a quien lo pidió al reservar.
-async function verifyNow(c, b) {
+async function verifyNow(env, c, b) {
+  // Without the mail service the code is on the page of whoever booked: it proves nothing about the address.
+  if (!relayOn(env)) return false;
   if (!["confirmed", "attended"].includes(b.status) || b.verified_at) return false;
   if (!(await D.markVerified(c.db, b.id, c.now.toISOString()))) return false;
   await D.contactConfirm(c.db, b.id, c.now.toISOString());
@@ -433,7 +450,7 @@ async function confirm(env, c, b, method, L, k = "") {
       const vk = "cv:" + (await hmacHex(await D.getKey(c.db), "verify:" + b.token)).slice(0, 32);
       await D.addHit(c.db, "rate_limit", vk, c.nowMs);
       if ((await D.countSince(c.db, "rate_limit", vk, c.nowMs - VERIFY_WINDOW_MS)) > VERIFY_MAX) return html(P.messagePage(env, L, T[L.lang].rateTitle, T[L.lang].errCodeRate), 429);
-      if (safeEqual(typed, await D.bookingCode(c.db, b)) && (await verifyNow(c, b)))
+      if (safeEqual(typed, await D.bookingCode(c.db, b)) && (await verifyNow(env, c, b)))
         return html(P.bookedPage(env, L, { ...b, verified_at: c.now.toISOString() }, { justConfirmed: true, verifiedNow: true, code: typed, onList: await onList(c.db, b), studyTitle: await studyTitleFor(c.db, b, L.lang), quest: await D.questForPerson(c.db, b) }));
     }
   } else if (method !== "GET") {
@@ -477,11 +494,10 @@ async function manage(request, env, c, L) {
   const ck = "code:" + (await hmacHex(hk, "codekey:" + key + ":" + k)).slice(0, 32);
   const ca = "codeall:" + (await hmacHex(hk, "codekey:" + key)).slice(0, 32);
   await D.addHit(db, "rate_limit", ck, nowMs);
+  if ((await D.countSince(db, "rate_limit", ck, nowMs - CODE_WINDOW_MS)) > CODE_MAX) return html(P.messagePage(env, L, S.rateTitle, S.errCodeRate), 429);
+  // Only tries within the own limit weigh on the shared one: one network alone cannot lock the owner of the address out.
   await D.addHit(db, "rate_limit", ca, nowMs);
-  if (
-    (await D.countSince(db, "rate_limit", ck, nowMs - CODE_WINDOW_MS)) > CODE_MAX ||
-    (await D.countSince(db, "rate_limit", ca, nowMs - CODE_ALL_WINDOW_MS)) > CODE_ALL_MAX
-  ) return html(P.messagePage(env, L, S.rateTitle, S.errCodeRate), 429);
+  if ((await D.countSince(db, "rate_limit", ca, nowMs - CODE_ALL_WINDOW_MS)) > CODE_ALL_MAX) return html(P.messagePage(env, L, S.rateTitle, S.errCodeRate), 429);
 
   // (d) misma respuesta para correo desconocido, codigo malo, reserva caducada o sin reserva
   const b = key && EMAIL_RE.test(email) ? await D.liveBookingByEmail(db, key, c.now.toISOString()) : null;
@@ -508,8 +524,8 @@ async function manage(request, env, c, L) {
   }
   // (f) confirmada: escribir el código demuestra que el correo llega; después, la reserva con sus enlaces
   // With the e-mails off the code was on the page, so typing it proves nothing about the address.
-  const verifiedNow = relayOn(env) && (await verifyNow(c, b));
-  return html(P.bookedPage(env, BL, verifiedNow ? { ...b, verified_at: c.now.toISOString() } : b, { justConfirmed: true, verifiedNow, code: real, onList: await onList(db, b), studyTitle: await studyTitleFor(db, b, BL.lang), quest: await D.questForPerson(db, b) }));
+  const verifiedNow = relayOn(env) && (await verifyNow(env, c, b));
+  return html(P.bookedPage(env, BL, verifiedNow ? { ...b, verified_at: c.now.toISOString() } : b, { justConfirmed: true, verifiedNow, code: real, onList: relayOn(env) && (await onList(db, b)), studyTitle: await studyTitleFor(db, b, BL.lang), quest: await D.questForPerson(db, b) }));
 }
 
 // ---- darse de baja de los avisos ---------------------------------------------------------------
@@ -535,11 +551,14 @@ async function unsubscribe(request, env, c, L) {
 }
 
 async function cancel(env, c, b, method, L) {
+  // Once the slot has started only the lab changes the booking: a session that took place must not turn into a cancelled one.
+  if ((method === "GET" || method === "POST") && ["pending", "confirmed"].includes(b.status) && slotStarted(b.date, b.time, c.today, c.nowTime))
+    return html(P.gonePage(env, L, mailText(L.lang, "cancelPast", relayOn(env))), 410);
   if (method === "POST") {
     if (await D.cancelBooking(c.db, b.id, "person")) {
       await D.contactDropPending(c.db, b.id); // la peticion de aviso sin confirmar muere con la reserva; un contacto confirmado se queda
       if (relayOn(env)) await sendLogged(env, c, b.id, "admin", { to: adminEmail(env), ...tplAdmin(env, "cancelled_by_participant", await withStudyLabel(c.db, b), await D.getAdminLang(c.db)) });
-      return html(P.cancelledDone(env, L, { onList: await onList(c.db, b) }));
+      return html(P.cancelledDone(env, L, { onList: !!b.verified_at && (await onList(c.db, b)) }));
     }
   } else if (method !== "GET") {
     return new Response(null, { status: 405 });

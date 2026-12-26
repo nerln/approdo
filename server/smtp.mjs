@@ -96,14 +96,16 @@ export function quotedPrintable(text) {
 
 // The whole message, with CRLF line ends and no dot-stuffing yet. Throws SmtpError("smtp bad address") for a "to" that is not one
 // plain address.
-export function buildMessage({ from, to, subject, text, html }, { now = new Date(), boundary = "=_approdo_" + randomBytes(12).toString("hex"), messageId } = {}) {
+export function buildMessage({ from, to, replyTo, subject, text, html }, { now = new Date(), boundary = "=_approdo_" + randomBytes(12).toString("hex"), messageId } = {}) {
   const sender = parseFrom(from);
   if (!isAddress(to)) throw new SmtpError("smtp bad address");
+  if (replyTo && !isAddress(replyTo)) throw new SmtpError("smtp bad reply address");
   const id = messageId || `<${randomBytes(12).toString("hex")}@${sender.address.split("@")[1]}>`;
   const head = [
     `Date: ${now.toUTCString().replace("GMT", "+0000")}`,
     `From: ${sender.header}`,
     `To: ${to}`,
+    ...(replyTo ? [`Reply-To: ${replyTo}`] : []),
     `Subject: ${encodeWords(subject)}`,
     `Message-ID: ${id}`,
     "MIME-Version: 1.0",
@@ -173,7 +175,7 @@ export async function sendSmtp(settings, { to, subject, text, html }, options = 
   const { timeoutMs = DEFAULT_TIMEOUT_MS, maxBytes = DEFAULT_MAX_BYTES } = options;
   const from = parseFrom(settings.from);
   // Everything that can be wrong with the message is found before the first byte goes out.
-  const message = buildMessage({ from: settings.from, to, subject, text, html }, { now: options.now, boundary: options.boundary });
+  const message = buildMessage({ from: settings.from, to, replyTo: settings.replyTo, subject, text, html }, { now: options.now, boundary: options.boundary });
   const data = dotStuff(message);
   if (Buffer.byteLength(data) > maxBytes) throw new SmtpError("smtp message too large");
   const hello = options.hello || from.address.split("@")[1];

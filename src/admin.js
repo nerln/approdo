@@ -54,7 +54,7 @@ function build(AT, ADMIN_LANG) {
 const LANG_NAME = AT.langName;
 const STATUS = AT.status;
 const FLASH = AT.flash;
-const ERR = new Set(["has-bookings", "bad-times", "slot-booked", "bad-date", "denied", "no-relay", "already-open", "not-started", "gone", "state", "past-day", "bad-flex", "bad-break", "slot-near", "study-name", "study-target", "study-reqs", "study-gone", "study-archive-active", "study-archive-open", "study-last-active", "consent-perms", "study-name-dup", "study-changed", "study-outside-bad", "days-none", "days-too-many", "move-taken", "no-address", "marked-quest-hand", "unconfigured"]);
+const ERR = new Set(["has-bookings", "bad-times", "slot-booked", "bad-date", "denied", "no-relay", "already-open", "not-started", "already-started", "time-taken", "gone", "state", "past-day", "bad-flex", "bad-break", "slot-near", "study-name", "study-target", "study-reqs", "study-gone", "study-archive-active", "study-archive-open", "study-last-active", "consent-perms", "study-name-dup", "study-changed", "study-outside-bad", "days-none", "days-too-many", "move-taken", "no-address", "marked-quest-hand", "unconfigured"]);
 // Messages that carry data in the URL (name a, address x, error e, counts n, f, w). Always escaped when drawn.
 const DYN = AT.dyn;
 const EXPIRED = AT.expired;
@@ -295,7 +295,9 @@ async function doAction(env, c, action, f, session) {
       return back("open", arg);
     }
     if ((await liveOn(arg)).length) return back("has-bookings", arg);
-    await D.closeDay(db, arg);
+    // In one statement with the check: a booking that arrives now keeps the day open.
+    await D.closeDaysBulk(db, [arg]);
+    if ((await D.openDays(db, arg, arg)).length) return back("has-bookings", arg);
     return back("closed", arg);
   }
   if (verb === "days-open" || verb === "days-close") {
@@ -351,6 +353,7 @@ async function doAction(env, c, action, f, session) {
     if (await D.isSlotOpen(db, date, time)) {
       if (await D.liveBookingForSlot(db, date, time)) return back("slot-booked", date);
       await D.removeSlot(db, date, time);
+      if (await D.isSlotOpen(db, date, time)) return back("slot-booked", date);
     } else {
       if (!(await D.openDays(db, date, date)).length) return back("denied");
       // Dos franjas a menos de SLOT_MINUTES se pisarían: al reservar una, la otra dejaría de caber.
@@ -400,7 +403,10 @@ async function doAction(env, c, action, f, session) {
     if (!b) return back("gone");
     if (verb === "cancel") {
       if (b.date < today) return back("past-day", b.date);
+      if (["pending", "confirmed"].includes(b.status) && slotStarted(b.date, b.time, today, c.nowTime)) return back("already-started", b.date);
+      // Close the slot too, when asked, right after the booking is gone: a slot with a live booking cannot be closed.
       if (!(await D.cancelBooking(db, b.id, "lab"))) return back("state", b.date);
+      if (f.get(`close_${b.id}`) === "1") await D.removeSlot(db, b.date, b.time);
       if (!b.email) return back("cancel-plain", b.date, qp({ a: b.name }));
       // El aviso al administrador no se manda: la cancelacion la hace el propio investigador.
       if (!relayOn(env)) return back("cancel-off", b.date, who(b));
@@ -409,7 +415,8 @@ async function doAction(env, c, action, f, session) {
     }
     if (!slotStarted(b.date, b.time, today, c.nowTime)) return back("not-started", b.date);
     const to = verb === "attended" ? "attended" : "noshow";
-    if (!(await D.setStatus(db, b.id, to, ["confirmed", "attended", "noshow"]))) return back("state", b.date);
+    if (b.status === "cancelled" && !(await D.reviveBooking(db, b, to))) return back("time-taken", b.date);
+    if (b.status !== "cancelled" && !(await D.setStatus(db, b.id, to, ["confirmed", "attended", "noshow"]))) return back("state", b.date);
     // Quien pidió los avisos de futuros estudios al reservar entra en la lista el día que viene (reservas confirmadas al momento).
     if (to === "attended") await D.contactConfirm(db, b.id, c.now.toISOString());
     // The questionnaire of the study that is answered after the session goes out now, once, however often the button is pressed.
@@ -443,6 +450,7 @@ async function doAction(env, c, action, f, session) {
     if (!isRealDate(date || "") || !TIME_RE.test(time || "") || date < today || date > horizon || slotStarted(date, time, today, c.nowTime)) return back("move-taken", b.date);
     // The form says where the booking was when it was drawn: a second tab that already moved it wins, and this one changes nothing.
     if (String(f.get("move_from") ?? "") !== `${b.date}T${b.time}` || !(await D.moveBooking(db, b, date, time))) return back("move-taken", b.date);
+    if (f.get(`close_${b.id}`) === "1") await D.removeSlot(db, b.date, b.time);
     await D.contactFollow(db, b.id, `${addDays(date, 31)}T00:00:00.000Z`);
     if (!b.email || !relayOn(env)) return back("move-plain", date, qp({ a: b.name }));
     const res = await sendLogged(env, c, b.id, "moved", { to: b.email, ...tplMoved(env, { ...b, date, time }, { date: b.date, time: b.time }, { code: await D.bookingCode(db, b), note: noteOf(f, b.id) }) });
@@ -452,14 +460,26 @@ async function doAction(env, c, action, f, session) {
     // Reenvia el correo de confirmacion de una reserva pendiente. No alarga el plazo.
     const b = await D.bookingById(db, arg);
     if (!b) return back("gone");
-    if (b.status !== "pending" || !b.expires_at || b.expires_at < c.now.toISOString()) return back("state", b.date);
+    // Also the confirmation of a booking that is already confirmed, when its first e-mail did not arrive.
+    const again = b.status === "confirmed" && !slotStarted(b.date, b.time, today, c.nowTime);
+    if (!again && (b.status !== "pending" || !b.expires_at || b.expires_at < c.now.toISOString())) return back("state", b.date);
+    if (!b.email) return back("no-address", b.date);
     if (!relayOn(env)) return back("no-relay", b.date);
-    const res = await sendLogged(env, c, b.id, "confirm_request", { to: b.email, ...tplConfirmRequest(env, b, { code: await D.bookingCode(c.db, b) }) });
+    const code = await D.bookingCode(c.db, b);
+    const res = again
+      ? await sendLogged(env, c, b.id, "confirmed", { to: b.email, ...tplConfirmed(env, b, { code, instant: !b.verified_at, quest: await D.questForPerson(db, b) }) })
+      : await sendLogged(env, c, b.id, "confirm_request", { to: b.email, ...tplConfirmRequest(env, b, { code }) });
     return res.ok ? back("resend", b.date, qp({ a: b.name })) : back("mail-fail", b.date, who(b) + qp({ e: res.error }));
   }
   if (verb === "remind") {
     if (!relayOn(env)) return back("no-relay");
     const r = await sendReminders(env, c);
+    // The retry that leaves none behind closes the warning about the failed ones.
+    if (!r.failed) {
+      let last = null;
+      try { last = JSON.parse((await D.getSetting(db, "cron_result")) || "null"); } catch { last = null; }
+      if (last && last.failed > 0) await D.setSetting(db, "cron_result", JSON.stringify({ ...last, failed: 0 }));
+    }
     if (!r.total) return back("reminders-none");
     return back("reminders", "", qp({ n: r.sent, f: r.failed }));
   }
@@ -514,7 +534,8 @@ async function addBooking(env, c, session, slot, f, back, sec) {
   if (!(await D.openDays(db, date, date)).length || !(await D.isSlotOpen(db, date, time))) return refuse(AT.desk.eTaken, "");
   const id = crypto.randomUUID();
   const key = v.email ? emailKey(v.email) : `none:${id}`;
-  if (await D.hasLiveEmail(db, key)) return refuse(AT.desk.eDup, "email");
+  const live = await D.liveEmailSlot(db, key);
+  if (live) return refuse(slotStarted(live.date, live.time, c.today, c.nowTime) ? AT.desk.eDupPast : AT.desk.eDup, "email");
   if (await D.hasAttended(db, key, study)) return refuse(AT.desk.eAttended, "email");
   const b = { id, token: D.newToken(), study, date, time, name: v.name, email: v.email, email_key: key, status: "confirmed", created_at: c.now.toISOString(), lang: LANGS.includes(v.lang) ? v.lang : LANGS[0], expires_at: null };
   const r = await D.insertBooking(db, b);
@@ -1073,11 +1094,17 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
     : `<p><button name="do" value="notice-off:${d}" class="plain">${esc(AT.day.noticeOffBtn)}</button></p><p class="note">${esc(AT.day.noticeOffNote)}</p>`;
   // ¿Ha demostrado que recibe el correo? (botón o código del mensaje; al confirmar por correo queda hecho)
   const verifiedLine = (b) => !relay || !b.email || b.status === "pending" || b.status === "cancelled" ? "" : `<div class="mail">${b.verified_at ? esc(AT.day.verified(stampLocal(b.verified_at))) : esc(AT.day.unverified)}</div>`;
+  // Not while "Available today" is on: today's times come from there, and closing the slot would not keep anybody out.
+  const flexNow = d === today ? flex : null;
+  const closeBox = (b) => flexNow ? "" : `<p class="check"><label><input type="checkbox" name="close_${esc(b.id)}" value="1"> <span>${esc(AT.day.closeToo)}</span></label></p>`;
   const noteBox = (b, pre = "") => `<p class="field"><label for="${pre}note-${esc(b.id)}">${AT.day.noteFor(esc(b.name))}</label><textarea id="${pre}note-${esc(b.id)}" name="note_${esc(b.id)}" maxlength="500" rows="3"></textarea></p>`;
   // The questionnaire of each booking that is confirmed or done: the link to open here (the lab's computer included) and the code.
   const quests = new Map();
   for (const b of bookingBy.values()) if (b.status === "confirmed" || b.status === "attended") quests.set(b.id, await D.questOf(db, b, reg));
-  const questLine = (b) => { const q = quests.get(b.id); if (!q) return b.qcode ? `<div class="mail">${esc(AT.quest.code)}<strong>${esc(b.qcode)}</strong></div>` : ""; return `<div class="mail"><a class="lnk" href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">${esc(AT.quest.open)}<span class="sr-only"> ${esc(b.name)}</span></a>${q.code ? ` · ${esc(AT.quest.code)}<strong>${esc(q.code)}</strong>` : ""}</div>`; };
+  // "Attended" sends the questionnaire at once when the study says so: a tap by mistake cannot be taken back, so it asks first.
+  const questGoes = (b) => { const y = reg.studies.find((s) => s.id === b.study), q = y && y.quest; return !!(q && q.when === "attended" && !b.qsent && b.status !== "attended" && b.email && relay && !questIsLocal(q) && !noLinks(env, b.email)); };
+  const attendedBtn = (b, cls = "plain") => { const go = `<button name="do" value="attended:${esc(b.id)}" class="${b.status === "attended" ? "on" : cls}" aria-pressed="${b.status === "attended"}">${esc(AT.day.attended)}</button>`; return questGoes(b) ? `<details class="confirm"><summary>${esc(AT.day.attended)}</summary><div class="confirm-box"><p>${AT.day.attendedAskHtml(esc(b.name))}</p>${go}</div></details>` : go; };
+  const questLine = (b) => { const q = quests.get(b.id); if (!q) return b.qcode ? `<div class="mail">${esc(AT.quest.code)}<strong>${esc(b.qcode)}</strong>${b.status === "noshow" ? ` ${esc(AT.day.codeDiscard)}` : ""}</div>` : ""; return `<div class="mail"><a class="lnk" href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">${esc(AT.quest.open)}<span class="sr-only"> ${esc(b.name)}</span></a>${q.code ? ` · ${esc(AT.quest.code)}<strong>${esc(q.code)}</strong>` : ""}</div>`; };
   const row = (t) => {
     const b = bookingBy.get(t);
     const isOpen = x.slots.has(t);
@@ -1085,16 +1112,16 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
       const mark = ["confirmed", "attended", "noshow"].includes(b.status);
       const started = slotStarted(b.date, b.time, today, c.nowTime);
       const btns = [];
-      if (mark && started) btns.push(`<button name="do" value="attended:${esc(b.id)}" class="${b.status === "attended" ? "on" : "plain"}" aria-pressed="${b.status === "attended"}">${esc(AT.day.attended)}</button>`, `<button name="do" value="noshow:${esc(b.id)}" class="${b.status === "noshow" ? "on" : "plain"}" aria-pressed="${b.status === "noshow"}">${esc(AT.day.noshow)}</button>`);
+      if (mark && started) btns.push(attendedBtn(b), `<button name="do" value="noshow:${esc(b.id)}" class="${b.status === "noshow" ? "on" : "plain"}" aria-pressed="${b.status === "noshow"}">${esc(AT.day.noshow)}</button>`);
       else if (mark) btns.push(`<span class="wait">${esc(AT.day.notStarted)}</span>`);
       if (b.status === "confirmed" && b.date >= today) btns.push(`<a class="btn-link" href="${esc(`${href(view.month, d)}${sq(view.s)}&mv=${b.id}#desk`)}">${esc(AT.desk.move)}<span class="sr-only"> ${esc(b.name)}</span></a>`);
       // Nobody writes to this person: the slip has the slot and the code that opens the booking.
       if (b.status === "confirmed" && b.date >= today && (!relay || !b.email)) btns.push(`<a class="btn-link" href="/admin/slip?id=${esc(b.id)}">${esc(AT.print.slip)}<span class="sr-only"> ${esc(b.name)}</span></a>`);
       if (b.status === "noshow" && relay && b.email)
         btns.push(`<details class="confirm"><summary>${esc(AT.day.rebookSummary)}</summary><div class="confirm-box"><p>${AT.day.rebookTextHtml(esc(b.name))}</p>${noteBox(b)}<button name="do" value="rebook:${esc(b.id)}" class="plain">${esc(AT.day.rebookSend)}</button></div></details>`);
-      if (b.status === "pending" && relay) btns.push(`<button name="do" value="resend:${esc(b.id)}" class="plain">${esc(AT.day.resend)}</button>`);
-      if ((b.status === "pending" || b.status === "confirmed") && b.date >= today)
-        btns.push(`<details class="confirm"><summary>${esc(AT.day.cancelSummary)}</summary><div class="confirm-box"><p>${b.email ? AT.day.cancelAskHtml(esc(b.name), relay) : AT.desk.cancelAskHtml(esc(b.name))}</p>${b.email && relay ? noteBox(b) : ""}<button name="do" value="cancel:${esc(b.id)}" class="danger">${esc(AT.day.cancelYes)}</button></div></details>`);
+      if ((b.status === "pending" || (b.status === "confirmed" && !started && !(logs.get(b.id) || []).some((m) => m.kind === "confirmed" && m.ok))) && relay && b.email) btns.push(`<button name="do" value="resend:${esc(b.id)}" class="plain">${esc(AT.day.resend)}</button>`);
+      if ((b.status === "pending" || b.status === "confirmed") && !started)
+        btns.push(`<details class="confirm"><summary>${esc(AT.day.cancelSummary)}</summary><div class="confirm-box"><p>${b.email ? AT.day.cancelAskHtml(esc(b.name), relay) : AT.desk.cancelAskHtml(esc(b.name))}</p>${b.email && relay ? noteBox(b) : ""}${closeBox(b)}<button name="do" value="cancel:${esc(b.id)}" class="danger">${esc(AT.day.cancelYes)}</button></div></details>`);
       const expiry = b.status === "pending" && b.expires_at ? `<div class="mail">${esc(AT.day.expires(clockLocal(b.expires_at)))}</div>` : "";
       const breakTag = inBrk(t) ? ` <span class="wait">${esc(AT.day.bookedInBreak)}</span>` : "";
       return `<li class="slot-row s-booked"><div class="sr-time">${range(t)}</div><div class="sr-state"><strong>${esc(b.name)}</strong> <span class="tag t-${esc(b.status)}">${esc(STATUS_LABEL[b.status] || b.status)}</span>${breakTag}<div class="mail">${reach(b)} · ${studyTag(b)}${esc(AT.day.code)}${esc(codes.get(b.id))}</div>${questLine(b)}${verifiedLine(b)}${expiry}${mailLine(logs.get(b.id))}</div><div class="sr-act">${btns.join("")}</div></li>`;
@@ -1116,7 +1143,7 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
   // A cancellation the site could not announce (e-mails off, or refused): the link opens the message already written, in the person's language.
   const tellCancelled = (b) => { const m = tplCancelled(env, b); return `<a class="lnk" href="${esc(mailtoUrl(b.email, [["subject", m.subject], ["body", m.text]]))}">${esc(AT.desk.tellCancelled)}</a>`; };
   const cancelledNote = cancelled.length
-    ? `<details class="cancelled"${/^cancel-(off|fail)$/.test(qs.get("m") || "") ? " open" : ""}><summary>${esc(AT.day.cancelledSummary(cancelled.length))}</summary><ul class="now-list">${cancelled.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong> ${b.cancelled_by ? `<span class="count">${esc(AT.desk.cancelledBy[b.cancelled_by] || "")}</span> ` : ""}${!b.email ? "" : b.cancelled_by === "lab" && !(logs.get(b.id) || []).some((r) => r.kind === "cancelled" && r.ok) ? tellCancelled(b) : writeLink(b)}${mailLine(logs.get(b.id))}</li>`).join("")}</ul></details>`
+    ? `<details class="cancelled"${/^cancel-(off|fail)$/.test(qs.get("m") || "") ? " open" : ""}><summary>${esc(AT.day.cancelledSummary(cancelled.length))}</summary><ul class="now-list">${cancelled.map((b) => `<li class="now-row"><span class="now-time">${range(b.time)}</span> <strong>${esc(b.name)}</strong> ${b.cancelled_by ? `<span class="count">${esc(AT.desk.cancelledBy[b.cancelled_by] || "")}</span> ` : ""}${!b.email ? "" : b.cancelled_by === "lab" && !(logs.get(b.id) || []).some((r) => r.kind === "cancelled" && r.ok) ? tellCancelled(b) : writeLink(b)}${mailLine(logs.get(b.id))}${slotStarted(b.date, b.time, today, c.nowTime) && !bookingBy.has(b.time) ? ` <span class="btnrow">${attendedBtn(b)} <button name="do" value="noshow:${esc(b.id)}" class="plain">${esc(AT.day.noshow)}</button></span>` : ""}</li>`).join("")}</ul></details>`
     : "";
   // "This week" is the week of the day shown, and on a Saturday or a Sunday the coming one; the buttons say which dates they open.
   const weekend = weekday(d) === 0 || weekday(d) === 6;
@@ -1137,7 +1164,8 @@ ${AT.cal.legend.map(([cls, sw, txt]) => `<li><span class="sw ${cls}">${sw === "<
     const groups = [...new Set(free.map((s) => s.date))].map((day) => `<optgroup label="${esc(prettyDay(day))}">${free.filter((s) => s.date === day).map((s) => `<option value="${s.date}T${s.time}">${esc(`${WEEKDAYS[(weekday(day) + 6) % 7][0]} ${dayMonth(day)}, ${range(s.time)}`)}${inBrk(s.time) ? ` (${esc(DK.inBreak)})` : ""}</option>`).join("")}</optgroup>`).join("");
     desk = `<section class="desk" id="desk" aria-labelledby="desk-title"><h3 id="desk-title">${esc(DK.moveTitle)}${esc(mv.name)}</h3><p>${esc(DK.moveNow)}<strong>${esc(prettyDay(mv.date))}, ${range(mv.time)}</strong></p>
 ${groups ? `<form method="post" action="/admin/do">${hid(csrf, view)}<input type="hidden" name="move_from" value="${mv.date}T${mv.time}">
-<p class="field"><label for="move-to">${esc(DK.moveTo)}</label><select id="move-to" name="move_to" required>${groups}</select></p>
+<p class="field"><label for="move-to">${esc(DK.moveTo)}</label><select id="move-to" name="move_to" required><option value="" selected disabled>${esc(DK.movePick)}</option>${groups}</select></p>
+${closeBox(mv)}
 ${mv.email && relay ? `<p class="note">${esc(DK.moveMail)}</p>${noteBox(mv, "desk-")}` : `<p class="note">${esc(DK.moveNoMail)}</p>`}
 <p class="btnrow"><button name="do" value="move:${esc(mv.id)}" class="big">${esc(DK.moveSave)}</button> ${leave}</p></form>` : `<p class="note">${esc(DK.moveNone)}</p><p>${leave}</p>`}</section>`;
   } else if (canEdit && x.open && ((x.slots.has(bk) && !bookingBy.has(bk)) || extra.desk)) {
@@ -1417,7 +1445,7 @@ async function settingsSection({ env, c, view, csrf, relay }) {
   let cron = null;
   try { cron = JSON.parse((await D.getSetting(db, "cron_result")) || "null"); } catch { cron = null; }
   const cronAt = cron && typeof cron.at === "string" ? Date.parse(cron.at) : NaN;
-  const cronOk = relay && Number.isFinite(cronAt) && c.nowMs - cronAt < 26 * 3600_000;
+  const cronOk = relay && Number.isFinite(cronAt) && c.nowMs - cronAt < 26 * 3600_000 && !(Number(cron.failed) > 0);
   let fail = null;
   try { fail = JSON.parse((await D.getSetting(db, "mail_fail_last")) || "null"); } catch { fail = null; }
   const tsNote = async (k) => { try { const v = JSON.parse((await D.getSetting(db, k)) || "null"); return v && typeof v.at === "string" && Number.isFinite(Date.parse(v.at)) ? v : null; } catch { return null; } };

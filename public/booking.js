@@ -268,6 +268,9 @@
   // (.decl-pane), and the choice switches them without a reload. Without this script the link beside each choice does it on the server.
   // The days are the same for every study, so the calendar is not touched.
   function showStudy(id) {
+    // The language links carry the study chosen now, not the one the page was opened with.
+    var langs = document.querySelectorAll('a[hreflang][href*="study="]');
+    for (var g = 0; g < langs.length; g++) langs[g].setAttribute("href", langs[g].getAttribute("href").replace(/([?&]study=)[^&#]*/, "$1" + encodeURIComponent(id)));
     var alts = document.querySelectorAll("[data-alt]");
     for (var i = 0; i < alts.length; i++) {
       try { var m = JSON.parse(alts[i].getAttribute("data-alt")); if (typeof m[id] === "string") alts[i].textContent = m[id]; } catch (e) { /* keep the text */ }
@@ -410,5 +413,14 @@
   // the field that asks for it (no-script participants only) is not sent.
   var shown = form.querySelector("input[name=shown]");
   if (shown) shown.disabled = true;
+  // A second tap while the first request is on its way would replace the page of the booking with an error.
+  var sending = false, sendTimer = 0;
+  var release = function () { sending = false; clearTimeout(sendTimer); };
+  form.addEventListener("submit", function (e) {
+    if (sending) { e.preventDefault(); return; }
+    sending = true;
+    sendTimer = setTimeout(release, 20000); // the network failed, or the person stopped the page: let them try again
+  });
+  if (window.addEventListener) window.addEventListener("pageshow", release);
   update();
 })();

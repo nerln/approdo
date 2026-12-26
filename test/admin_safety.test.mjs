@@ -33,19 +33,20 @@ test("C18 Asistió / No vino solo cuando el turno ha empezado: en la página y e
   assert.match((await adminDo(env, s, `attended:${future.id}`, {}, new Date(NOW.getTime() + 30 * 60_000))).headers.get("location"), /m=marked/);
 });
 
-test("C19 Cancelar solo para hoy o más adelante, en la página y en doAction", async () => {
+test("C19 Cancelar solo antes de que empiece el turno, en la página y en doAction", async () => {
   const { DB, env, s } = await admin({ ...RELAY });
   await D.openDay(DB, "2026-11-15", ["09:30"]);
   ins(DB, { id: "k1", date: "2026-11-15", time: "09:30", email: "k1@unidemo.es" });
   ins(DB, { id: "k2", date: "2026-11-16", time: "08:00", email: "k2@unidemo.es" }); // hoy, ya empezó
   const past = await get(env, s, "?day=2026-11-15");
   assert.doesNotMatch(past, /value="cancel:k1"/);
-  assert.match(await get(env, s, "?day=2026-11-16"), /value="cancel:k2"/);
+  assert.doesNotMatch(await get(env, s, "?day=2026-11-16"), /value="cancel:k2"/);
   const r = await adminDo(env, s, "cancel:k1", { day: "2026-11-15" });
   assert.match(r.headers.get("location"), /m=past-day/);
   assert.equal(DB.raw.prepare("SELECT status FROM bookings WHERE id='k1'").get().status, "confirmed");
   assert.match(await flash(env, s, r), /No se puede cancelar un turno de un día que ya pasó\./);
-  assert.match((await adminDo(env, s, "cancel:k2", {}, NOW, async () => new Response(JSON.stringify({ ok: true })))).headers.get("location"), /m=cancel-ok/);
+  assert.match((await adminDo(env, s, "cancel:k2", {}, NOW, async () => new Response(JSON.stringify({ ok: true })))).headers.get("location"), /m=already-started/);
+  assert.equal(DB.raw.prepare("SELECT status FROM bookings WHERE id='k2'").get().status, "confirmed");
 });
 
 test("C20 un POST con sesión caducada o ausente devuelve la página de entrada, 401, y no hace nada", async () => {
@@ -68,7 +69,7 @@ test("C21 mensajes claros: la reserva ya no existe, o ya estaba cancelada o marc
   ins(DB, { id: "g1", status: "cancelled", date: "2026-11-16", time: "08:00" });
   const gone = await adminDo(env, s, "cancel:no-existe", { day: DAY });
   assert.match(await flash(env, s, gone), /class="error" role="status">Esa reserva ya no existe: la persona la canceló o caducó sin confirmar\./);
-  for (const a of ["cancel:g1", "attended:g1", "noshow:g1", "rebook:g1", "resend:g1"]) {
+  for (const a of ["cancel:g1", "rebook:g1", "resend:g1"]) {
     const r = await adminDo(env, s, a, {}, NOW, async () => new Response(JSON.stringify({ ok: true })));
     assert.match(r.headers.get("location"), /m=state/, a);
   }
@@ -151,11 +152,11 @@ test("C26 quien ya asistió al estudio activo no reserva otra vez con el mismo c
   ins(DB, { id: "a1", status: "attended", date: "2026-11-10", email: "ana@unidemo.es", study: "study1", time: "08:00" });
   const es = await book(env, { email: "Ana+x@unidemo.es" });
   assert.equal(es.status, 409);
-  assert.match(await text(es), /Ya has participado en este estudio con este correo\. Gracias\./);
+  assert.match(await text(es), /Con este correo no se puede reservar ahora\./);
   const f = await (await import("./helpers.mjs")).goodFields(DB, { email: "ana@unidemo.es" });
   const en = await call(env, req("/reservar?lang=en", { method: "POST", fields: f, ip: "6.6.6.6" }));
   assert.equal(en.status, 409);
-  assert.match(await text(en), /You have already taken part in this study with this email\. Thank you\./);
+  assert.match(await text(en), /It is not possible to book with this email address now\./);
   assert.equal(rows(DB).filter((r) => r.status !== "attended").length, 0);
   await D.setSetting(DB, "active_study", "study2");
   assert.equal((await book(env, { email: "ana@unidemo.es" }, { ip: "8.8.8.8" })).status, 200, "estudio 2: no hay bloqueo");
@@ -164,9 +165,9 @@ test("C26 quien ya asistió al estudio activo no reserva otra vez con el mismo c
   assert.equal((await book(env, { email: "luis@unidemo.es", slot: `${DAY}T10:30` }, { ip: "9.9.9.9" })).status, 200);
 });
 
-test("C27 límite público: 20 envíos cada 10 minutos por IP (el 21 recibe 429)", async () => {
+test("C27 límite público: 120 envíos cada 10 minutos por IP (el 121 recibe 429)", async () => {
   const { env } = await setup();
-  for (let i = 0; i < 20; i++) assert.notEqual((await book(env, { slot: "x" })).status, 429, `envío ${i + 1}`);
+  for (let i = 0; i < 120; i++) assert.notEqual((await book(env, { slot: "x" })).status, 429, `envío ${i + 1}`);
   assert.equal((await book(env, { slot: "x" })).status, 429);
   assert.notEqual((await book(env, { slot: "x" }, { now: later(11 * 60_000) })).status, 429, "pasados 10 minutos");
 });

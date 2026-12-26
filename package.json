@@ -1,6 +1,6 @@
 {
   "name": "approdo",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "type": "module",
   "description": "A booking site for lab user studies, configured from one file (site.config.js) and deployed to Cloudflare Workers with a D1 database.",

@@ -152,8 +152,13 @@ The data is one file, but it changes while the server runs, so do not simply cop
 server is running:
 
 ```
-node server/backup.mjs
+# systemd
+cd /opt/approdo && sudo -u approdo env DB_PATH=/var/lib/approdo/approdo.sqlite node server/backup.mjs /var/lib/approdo/backups
+# Docker
+docker compose -f server/docker-compose.yml exec approdo node server/backup.mjs /data/backups
 ```
+
+Check that the line "database copied" names your real database and that the number of bookings makes sense.
 
 It writes `approdo-YYYYMMDD-HHMMSS.sqlite` into `./backups` (or into `BACKUP_DIR`, or into the folder you name after the command),
 checks the copy, and never overwrites a file. The copy is readable only by its owner.
@@ -163,11 +168,16 @@ not leave copies on a shared drive. To make it daily, put the command in cron or
 machine, because a backup that lives on the same disk does not survive a broken disk. Try a restore once, on another machine, before
 you need it.
 
-To restore, stop the server, put the backup file in place of the database file, and start the server.
+To restore: stop the server. Move the database file away together with the files of the same name ending in `-wal` and `-shm`, if they
+are there: a `-wal` left by a crash would be applied on top of the restored copy. Put the backup file in place of the database file,
+give it the same owner as before (`approdo` with systemd) and mode 600, then start the server.
+
+Set `BACKUP_KEEP_DAYS=30` to have the command delete its own copies older than that. Without it the copies keep the data of people
+whose bookings the site has already deleted.
 
 ## Updating
 
-1. Make a backup (`node server/backup.mjs`).
+1. Make a backup, with the command above.
 2. Put the new version of the repository in place (`git pull`, or copy the files). Keep your `site.config.js` and `.env.server`.
 3. Restart: `systemctl restart approdo`, or `docker compose -f server/docker-compose.yml up -d --build`.
 

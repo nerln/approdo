@@ -13,6 +13,8 @@ steps, by hand.
 
 ## What changes from one version to the next
 
+- **0.7.2.** Coming from 0.7.1 there is no database step. On Cloudflare `wrangler.jsonc` has a new line, `triggers`: if you use your own file, copy it, because every night it
+  deletes expired data. A slot that has started can no longer be cancelled: mark it Attended or No-show. On your own server, `BACKUP_KEEP_DAYS=30` removes old copies.
 - **0.7.1.** Coming from 0.7.0 there is no database step. The built-in privacy text changes by itself: with the e-mails off it no longer speaks of sent e-mails, and if a study has an online
   questionnaire it names the site it is on. If you wrote your own text, check it yourself.
 - **0.7.0.** The database moves by itself to version 4 of the schema, at the first visit: three more columns in the bookings and a table for the questionnaire
@@ -148,6 +150,18 @@ Cloudflare keeps the previous publications: in its dashboard, Workers & Pages, y
 a previous version back into production (Rollback). The database, however, does not go back by itself: that is why the updates of
 the template are designed to add columns and tables without removing anything, and the previous code keeps working with a database
 that has something more.
+
+### Putting the data back
+
+Cloudflare D1 keeps the history of the database by itself: 7 days on the free plan, 30 on the paid one. Write down the time before you
+update. To go back to that moment (the time is UTC, with the final Z):
+
+    npx wrangler d1 time-travel info <database-name> --timestamp=2026-12-25T09:00:00Z
+    npx wrangler d1 time-travel restore <database-name> --timestamp=2026-12-25T09:00:00Z
+
+Restoring overwrites everything: the bookings that arrived after that time disappear. The command prints a bookmark: keep it, it undoes
+the restore. After more days than that, there is the copy made with `d1 export`: create a new empty database, load the file into it
+with `npx wrangler d1 execute <new-database> --remote --file copy.sql` and connect that one to the Worker.
 
 Going back from 0.7.0 to 0.6.0 works, with three things to know: 0.6.0 does not know bookings without an e-mail address and counts their reminders as
 failed; its privacy page says that bookings are never linked to participant codes, also while there are bookings with a code; and if you save a study with

@@ -27,7 +27,7 @@ test("S2 limites: las direcciones IPv6 de un mismo /64 comparten contador", asyn
   assert.notEqual(await D.ipHash(DB, "1.2.3.4", "2026-11-16"), await D.ipHash(DB, "1.2.3.5", "2026-11-16"));
   // y el limite de reservar lo aplica de verdad
   const { env } = await setup();
-  for (let i = 0; i < 20; i++) await book(env, { web: "x" }, { ip: `2001:db8:9:9:${i}::1` });
+  for (let i = 0; i < 120; i++) await book(env, { web: "x" }, { ip: `2001:db8:9:9:${i.toString(16)}::1` });
   assert.equal((await book(env, { web: "x" }, { ip: "2001:db8:9:9:ffff::1" })).status, 429);
 });
 

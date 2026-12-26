@@ -12,6 +12,8 @@ passi, a mano.
 
 ## Che cosa cambia tra una versione e l'altra
 
+- **0.7.2.** Dalla 0.7.1 non c'è nessun passo sul database. Su Cloudflare `wrangler.jsonc` ha una riga nuova, `triggers`: se usi il tuo file, copiala, perché ogni notte
+  cancella i dati scaduti. Un turno già iniziato non si annulla più: si segna Presente o Assente. Sul tuo server, `BACKUP_KEEP_DAYS=30` toglie le copie vecchie.
 - **0.7.1.** Dalla 0.7.0 non c'è nessun passo sul database. L'informativa di serie cambia da sola: con le e-mail spente non parla più di e-mail inviate, e se uno studio ha un questionario
   online nomina il sito su cui sta. Se hai scritto un testo tuo, controllalo tu.
 - **0.7.0.** Il database passa da solo alla versione 4 dello schema, alla prima visita: tre colonne in più nelle prenotazioni e una tabella per i codici dei
@@ -139,6 +141,18 @@ Cloudflare conserva le pubblicazioni precedenti: nella dashboard, Workers & Page
 in produzione una versione precedente (Rollback). Il database però non torna indietro da solo: per questo gli aggiornamenti del
 modello sono pensati per aggiungere colonne e tabelle senza togliere niente, e il codice precedente continua a funzionare con un
 database che ha qualcosa in più.
+
+### Rimettere i dati
+
+Cloudflare D1 tiene da sola la storia del database: 7 giorni con il piano gratuito, 30 con quello a pagamento. Segna l'ora prima di
+aggiornare. Per tornare a quel momento (l'ora è quella UTC, con la Z finale):
+
+    npx wrangler d1 time-travel info <nome-del-database> --timestamp=2026-12-25T09:00:00Z
+    npx wrangler d1 time-travel restore <nome-del-database> --timestamp=2026-12-25T09:00:00Z
+
+Il ripristino sovrascrive tutto: le prenotazioni arrivate dopo quell'ora spariscono. Il comando stampa un segnalibro: tienilo, serve
+per annullare il ripristino. Se sono passati più giorni, resta la copia fatta con `d1 export`: crea un database nuovo e vuoto, caricaci
+il file con `npx wrangler d1 execute <database-nuovo> --remote --file copia.sql` e collega quello al Worker.
 
 Tornare dalla 0.7.0 alla 0.6.0 funziona, con tre cose da sapere: la 0.6.0 non conosce le prenotazioni senza e-mail e conta i loro promemoria come falliti;
 la sua pagina sulla privacy dice che le prenotazioni non si collegano mai ai codici partecipante, anche finché esistono prenotazioni con un codice; e se con

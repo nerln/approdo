@@ -14,7 +14,7 @@ export const APP_VARIABLES = [...SETTING_NAMES];
 export const SERVER_VARIABLES = [
   "HOST", "PORT", "DB_PATH", "PUBLIC_HOST", "TRUST_PROXY", "MAX_BODY_BYTES", "HEADERS_TIMEOUT_MS", "REQUEST_TIMEOUT_MS",
   "SHUTDOWN_GRACE_MS", "BUSY_TIMEOUT_MS", "REMINDER_HOUR", "REMINDER_INTERVAL_MINUTES", "USAGE_COUNT", "BACKUP_DIR",
-  "SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "SMTP_ALLOW_PLAIN",
+  "SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "SMTP_FROM", "SMTP_REPLY_TO", "SMTP_ALLOW_PLAIN",
 ];
 // ENV_FILE only means something in the real environment (it says where the file is), so it is not a name the file may carry.
 export const KNOWN_VARIABLES = [...APP_VARIABLES, ...SERVER_VARIABLES];
@@ -100,8 +100,9 @@ function smtpSettings(m) {
   const fromText = m.SMTP_FROM ?? (isAddress(m.SMTP_USER ?? "") ? m.SMTP_USER : undefined);
   if (fromText === undefined) throw new ConfigError("SMTP_FROM is required when SMTP_HOST is set (for example Study <studies@lab.example.org>)");
   try { parseFrom(fromText); } catch { throw new ConfigError("SMTP_FROM must be an address (a@b.c) or a name and an address (Name <a@b.c>)"); }
+  if (m.SMTP_REPLY_TO !== undefined && !isAddress(m.SMTP_REPLY_TO)) throw new ConfigError("SMTP_REPLY_TO must be one plain address (a@b.c)");
   if (m.SMTP_PASS !== undefined && m.SMTP_USER === undefined) throw new ConfigError("SMTP_PASS is set but SMTP_USER is not");
-  return { host, port: whole("SMTP_PORT", m.SMTP_PORT, secure ? 465 : 587, 1, 65535), secure, user: m.SMTP_USER, pass: m.SMTP_PASS, from: fromText, allowPlain: flag("SMTP_ALLOW_PLAIN", m.SMTP_ALLOW_PLAIN, false) };
+  return { host, port: whole("SMTP_PORT", m.SMTP_PORT, secure ? 465 : 587, 1, 65535), secure, user: m.SMTP_USER, pass: m.SMTP_PASS, from: fromText, replyTo: m.SMTP_REPLY_TO, allowPlain: flag("SMTP_ALLOW_PLAIN", m.SMTP_ALLOW_PLAIN, false) };
 }
 
 // A host as it appears in a Host header: lower case, port kept when it is not the default one. null when it is not a bare host.

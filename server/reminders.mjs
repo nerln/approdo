@@ -14,6 +14,7 @@ import { cleanEnv } from "../src/env.js";
 import { relayOn } from "../src/mail.js";
 import { nowLocal } from "../src/slots.js";
 import * as D from "../src/db.js";
+import { ensureSchema } from "../src/migrate.js";
 
 const MAX_TRIES_PER_DAY = 4; // a day on which the relay keeps failing is retried a few times, not every tick until midnight
 
@@ -31,6 +32,7 @@ export function createReminderTimer(options) {
   const {
     handle, env, makeCtx, origin = "http://localhost", hour = 10, intervalMs = 15 * 60_000,
     now = () => Date.now(), log = () => {}, setInterval: setTimer = setInterval, clearInterval: clearTimer = clearInterval,
+    clean = async (db, ms, today) => { await ensureSchema(db); await D.cleanup(db, ms, today); },
   } = options;
 
   let timer = null;
@@ -65,7 +67,16 @@ export function createReminderTimer(options) {
     }
   }
 
+  let cleanedDate = null;
+  // Once a day, mail or no mail: expired data goes even when nobody opens the site. A failure here does not stop the reminders.
+  async function cleanOnce() {
+    const at = new Date(now()), today = nowLocal(at).date;
+    if (cleanedDate === today) return;
+    await clean(env.DB, at.getTime(), today);
+    cleanedDate = today;
+  }
   async function tickInner() {
+    await cleanOnce().catch((e) => log(`cleanup: failed (${e && e.name ? e.name : "Error"})`));
     if (!relayOn(cleanEnv(env))) {
       if (!relayNoticeGiven) { relayNoticeGiven = true; log("reminders: off, because no mail relay is configured"); }
       return;

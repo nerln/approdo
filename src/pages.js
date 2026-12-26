@@ -22,13 +22,13 @@ export const TITLE = T[DEFAULT_LANG].title;
 // Common structure. With admin:true the page is a dashboard page: it loads the dashboard stylesheet only and brings its own <main>.
 // main: the class of <main> on public pages ("page" for a single-purpose page); credit: the photo credit goes in the footer
 // (the landing page shows it with the photo instead).
-export function layout(env, L, { title, ogTitle = "", path = "/", body, description, noindex = false, turnstile = false, scripts = [], admin = false, home = false, css = [], noSwitch = false, main = "page", credit = true }) {
+export function layout(env, L, { title, ogTitle = "", path = "/", body, description, noindex = false, turnstile = false, scripts = [], admin = false, home = false, css = [], noSwitch = false, main = "page", credit = true, study = "" }) {
   const S = T[L.lang];
   const base = baseUrl(env);
   const own = L.explicit ? `${pathFor(L.lang, path)}?lang=${L.lang}` : pathFor(L.lang, path);
   const alt = (lang) => `<link rel="alternate" hreflang="${lang}" href="${esc(base + pathFor(lang, path) + "?lang=" + lang)}">`;
   const sw = (lang) =>
-    `<a href="${esc(pathFor(lang, path) + "?lang=" + lang)}" lang="${lang}" hreflang="${lang}"${L.lang === lang ? ' aria-current="true"' : ""}>${LANG_REGISTRY[lang].label}</a>`;
+    `<a href="${esc(pathFor(lang, path) + "?lang=" + lang + (study ? "&study=" + encodeURIComponent(study) : ""))}" lang="${lang}" hreflang="${lang}"${L.lang === lang ? ' aria-current="true"' : ""}>${LANG_REGISTRY[lang].label}</a>`;
   // Language switch and hreflang only exist when the site has more than one public language.
   const multi = LANGS.length > 1;
   const og = C.hero.ogImage;
@@ -301,7 +301,7 @@ ${turnstileKey ? `<div class="cf-turnstile" data-sitekey="${esc(turnstileKey)}" 
   const altReqs = multi ? ` data-alt-list="${esc(JSON.stringify(Object.fromEntries(openIds.map((id) => [id, bundleOf(id).reqs]))))}"` : "";
   // A site that still holds the shipped example values takes no bookings: a short notice page takes the place of the form.
   if (unconfigured)
-    return layout(env, L, { body: `${errBox}${berthSvg("berth state-glyph")}
+    return layout(env, L, { study: reg && reg.activeIds.length > 1 ? study : "", body: `${errBox}${berthSvg("berth state-glyph")}
 <h1 id="hero-title">${esc(title)}</h1><p class="lede">${esc(s.lead || S.lead)}</p>
 <div class="state-note"><h2>${esc(S.unconfTitle)}</h2><p>${esc(S.unconfP)}</p></div>`, path: "/", main: "page state-page", title: own ? `${own} · ${S.brand}` : undefined, ogTitle: own });
   const theatre = C.palette === "theatre";
@@ -337,7 +337,7 @@ ${factsHtml}
 </section>
 ${panel}
 ${details(artArea(S))}`;
-  return layout(env, L, { body, path: "/", home: true, credit: !(HEADSET && S.footPhoto), title: error ? S.errPrefix + (own || S.title) + " · " + S.brand : own ? `${own} · ${S.brand}` : undefined, ogTitle: own, turnstile: !!turnstileKey, scripts: days.length ? ["/booking.js"] : [] });
+  return layout(env, L, { body, path: "/", home: true, study: reg && reg.activeIds.length > 1 ? study : "", credit: !(HEADSET && S.footPhoto), title: error ? S.errPrefix + (own || S.title) + " · " + S.brand : own ? `${own} · ${S.brand}` : undefined, ogTitle: own, turnstile: !!turnstileKey, scripts: days.length ? ["/booking.js"] : [] });
 }
 
 // The booking as a ticket: study, day, hour and place, each with its label.

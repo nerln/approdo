@@ -160,7 +160,7 @@ test("the 'already took part' rule is per study", async () => {
     .run("old1", "old1".padEnd(30, "x"), a, "2026-11-10", "05:00", "Old Person", email, email, "attended", NOW.toISOString(), null, L0);
   const refused = await book(env, { study: a, noepi: "1", email, slot: slot(0) });
   assert.equal(refused.status, 409);
-  assert.ok((await text(refused)).includes(esc(T[L0].err.attended)));
+  assert.ok((await text(refused)).includes(esc(T[L0].err.liveEmailNoMail)));
   const ok = await book(env, { study: b, noepi: "", vestibular: "1", email, slot: slot(0) });
   assert.equal(ok.status, 200, "the same person may take part in the other study");
 });

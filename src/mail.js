@@ -292,7 +292,7 @@ const signHtmlOf = (lang) => `<p>${esc(signOf(lang))}</p>`;
 const link = (env, kind, b) => `${baseUrl(env)}/${kind}/${b.token}?lang=${langOf(b)}`;
 // Un alias nunca debe poder abrir lineas nuevas en la parte de texto de un correo.
 // Tambien desarma lo que un programa de correo convertiria en enlace (esquema://, www., dominio.tld).
-const nm = (s) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/:\/\//g, ": ").replace(/\//g, " ").replace(/([A-Za-z0-9])\.(?=[A-Za-z0-9])/g, "$1. ").trim();
+const nm = (s) => String(s ?? "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/:\/\//g, ": ").replace(/\//g, " ").replace(/([\p{L}\p{M}\p{N}])[.\u3002\uff0e\uff61](?=[\p{L}\p{M}\p{N}])/gu, "$1. ").trim();
 const para = (s) => esc(s).replace(/\r?\n/g, "<br>");
 
 // ---- direcciones sin enlaces ------------------------------------------------------
@@ -518,7 +518,7 @@ export function tplAdmin(env, kind, b, adminLang = C.adminLanguage) {
   return {
     subject: `${what}: ${dm} ${b.time}`,
     text: `${what}\n${nm(b.name)} <${b.email}>${studyN}\n${slot}\n${a.panelLine}${panel}`,
-    html: wrap(`<p><strong>${esc(what)}</strong><br>${esc(b.name)} &lt;${esc(b.email)}&gt;${esc(studyN)}<br>${esc(slot)}</p><p><a href="${esc(panel)}">${a.panelLink}</a></p>`),
+    html: wrap(`<p><strong>${esc(what)}</strong><br>${esc(nm(b.name))} &lt;${esc(b.email)}&gt;${esc(studyN)}<br>${esc(slot)}</p><p><a href="${esc(panel)}">${a.panelLink}</a></p>`),
   };
 }
 // Test e-mail to the administrator, in the admin language.

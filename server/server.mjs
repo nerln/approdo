@@ -16,7 +16,7 @@ import { createAssets } from "./assets.mjs";
 import { ConfigError, loadConfig, normalizeHost } from "./config.mjs";
 import { HttpError, toRequest } from "./proxy.mjs";
 import { createReminderTimer } from "./reminders.mjs";
-import { createMailFetch } from "./smtp.mjs";
+import { createMailFetch, isAddress } from "./smtp.mjs";
 
 const PUBLIC_DIR = fileURLToPath(new URL("../public/", import.meta.url));
 const NODE_MIN = [22, 13];
@@ -90,7 +90,7 @@ export function createApp(config, deps = {}) {
     return fetch(url, init);
   };
   // With SMTP_HOST the "mail relay" of the application is answered here, by sending the message through SMTP (server/smtp.mjs).
-  const fetchFn = config.smtp ? createMailFetch(config.smtp, plainFetch, { send: deps.smtpSend, options: deps.smtpOptions }) : plainFetch;
+  const fetchFn = config.smtp ? createMailFetch({ ...config.smtp, replyTo: config.smtp.replyTo ?? (isAddress(C.contactEmail) ? C.contactEmail : undefined) }, plainFetch, { send: deps.smtpSend, options: deps.smtpOptions }) : plainFetch;
   const makeCtx = (now) => ({ waitUntil, fetchFn, ...(now ? { now } : {}) });
   const requestCtx = () => makeCtx(null);
 

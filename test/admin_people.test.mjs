@@ -78,8 +78,8 @@ test("B15 pendientes: 'Caduca a las HH:MM' en hora local y botón para reenviar 
   assert.match(DB.raw.prepare("SELECT kind FROM mail_log").get().kind, /confirm_request/);
   loc = (await adminDo(env, s, "resend:w1", { day: DAY }, NOW, relay({ ok: false, error: "quota" }).fn)).headers.get("location");
   assert.match(await get(env, s, loc.replace("/admin", "")), /class="error" role="status">El correo a Pía NO se ha enviado \(quota\)\. Escríbele tú: pia@unidemo\.es/);
-  // una reserva que no es pendiente no se reenvía
-  ins(DB, { id: "w2", status: "confirmed", time: "10:30" });
+  // una reserva que ya no está viva no se reenvía
+  ins(DB, { id: "w2", status: "noshow", time: "10:30" });
   assert.match((await adminDo(env, s, "resend:w2", { day: DAY }, NOW, m.fn)).headers.get("location"), /m=state/);
   // sin relay: ni botón
   const off = await admin({});
